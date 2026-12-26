@@ -179,3 +179,33 @@ def test_real_extremes_are_kept(upstream, elevation: float) -> None:
     upstream(values=[elevation])
 
     assert asyncio.run(Py3DEPProvider().get_elevations(POINT)) == [elevation]
+
+
+@pytest.mark.parametrize("max_attempts", [1, 3])
+def test_cached_failures_are_bypassed_until_a_call_succeeds(monkeypatch, max_attempts) -> None:
+    rasterio_env = importlib.import_module("rasterio.env")
+    outcomes: list[object] = [OSError("outage")] * max_attempts + [10.0, 10.0]
+    bypassed: list[bool] = []
+
+    def elevation_bycoords(*_args, **_kwargs) -> float:
+        bypassed.append("CPL_VSIL_CURL_NON_CACHED" in rasterio_env.getenv())
+        outcome = outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    monkeypatch.setitem(
+        sys.modules, "py3dep", SimpleNamespace(elevation_bycoords=elevation_bycoords)
+    )
+    provider = Py3DEPProvider(max_attempts=max_attempts)
+    points = [Coordinate(longitude=-84.0, latitude=30.0)]
+
+    async def scenario() -> None:
+        with pytest.raises(ElevationProviderError):
+            await provider.get_elevations(points)
+        await provider.get_elevations(points)
+        await provider.get_elevations(points)
+
+    asyncio.run(scenario())
+
+    assert bypassed == [False] + [True] * max_attempts + [False]

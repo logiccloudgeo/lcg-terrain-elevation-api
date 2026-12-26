@@ -20,6 +20,7 @@ from app.providers.base import (
 MIN_PLAUSIBLE_ELEVATION_M = -500.0
 MAX_PLAUSIBLE_ELEVATION_M = 9_000.0
 MAX_HTTP_READ_SECONDS = 20
+USGS_ELEVATION_FILES = "/vsicurl/https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation"
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,7 @@ class Py3DEPProvider:
         self.timeout_seconds = timeout_seconds
         self.max_attempts = max_attempts
         self.queue_timeout_seconds = queue_timeout_seconds
+        self._bypass_cache = False
         self._semaphore = asyncio.Semaphore(max_concurrency)
         self._executor = ThreadPoolExecutor(
             max_workers=max_concurrency,
@@ -61,8 +63,11 @@ class Py3DEPProvider:
         deadline = loop.time() + self.queue_timeout_seconds + self.timeout_seconds
         for attempt in range(1, self.max_attempts + 1):
             try:
-                return await self._run_query(coordinates, deadline)
+                elevations = await self._run_query(coordinates, deadline)
+                self._bypass_cache = False
+                return elevations
             except OSError as exc:
+                self._bypass_cache = True
                 delay = 0.25 * (2 ** (attempt - 1))
                 if attempt == self.max_attempts or loop.time() + delay >= deadline:
                     raise ElevationProviderError(
@@ -91,12 +96,13 @@ class Py3DEPProvider:
             raise ProviderBusyError("elevation service is busy; retry shortly") from exc
 
         loop = asyncio.get_running_loop()
-        future = loop.run_in_executor(self._executor, self._query, coordinates)
+        future = loop.run_in_executor(self._executor, self._query, coordinates, self._bypass_cache)
         future.add_done_callback(self._release_slot)
 
         timeout = min(self.timeout_seconds, max(0.0, deadline - loop.time()))
         done, _ = await asyncio.wait({future}, timeout=timeout)
         if not done:
+            self._bypass_cache = True
             raise ProviderTimeoutError(
                 f"USGS 3DEP did not respond within {self.timeout_seconds:g} seconds"
             )
@@ -107,7 +113,7 @@ class Py3DEPProvider:
         if not future.cancelled():
             future.exception()
 
-    def _query(self, coordinates: Sequence[Coordinate]) -> list[float | None]:
+    def _query(self, coordinates: Sequence[Coordinate], bypass_cache: bool) -> list[float | None]:
         try:
             import py3dep
             import rasterio
@@ -118,10 +124,14 @@ class Py3DEPProvider:
             (coordinate.longitude, coordinate.latitude) for coordinate in coordinates
         ]
         http_timeout = min(MAX_HTTP_READ_SECONDS, math.ceil(self.timeout_seconds))
-        with rasterio.Env(
-            GDAL_HTTP_TIMEOUT=http_timeout,
-            GDAL_HTTP_CONNECTTIMEOUT=http_timeout,
-        ):
+        options = {
+            "GDAL_HTTP_TIMEOUT": http_timeout,
+            "GDAL_HTTP_CONNECTTIMEOUT": http_timeout,
+        }
+        if bypass_cache:
+            # GDAL remembers failed downloads until the process restarts.
+            options = {**options, "CPL_VSIL_CURL_NON_CACHED": USGS_ELEVATION_FILES}
+        with rasterio.Env(**options):
             values: Any = py3dep.elevation_bycoords(
                 coordinate_pairs,
                 crs=4326,
