@@ -26,20 +26,24 @@ python -m pytest -m "not integration"
 python -m mkdocs build --strict
 ```
 
-The initial clean public-repository baseline contains 36 passing offline tests and one intentionally deselected live integration test.
+The live integration test is not selected by the offline command.
 
-A dependency-owned FastAPI/Starlette test-client deprecation warning may appear. It does not indicate an application test failure.
+## Continuous integration
+
+Each pull request and each push to `main` runs lint, the offline tests, the documentation build, a
+dependency audit, a container check, an image vulnerability scan and CodeQL analysis. The audit,
+scans and CodeQL also run weekly.
 
 ## Live-provider test
 
-The live test is deliberately opt-in:
+The live test contacts USGS and runs only when enabled:
 
 ```powershell
 $env:RUN_LIVE_USGS_TESTS = "1"
 python -m pytest -m integration
 ```
 
-It submits a limited request for a Tallahassee-area coordinate and checks for a finite, plausible result. This is a connectivity smoke test, not an elevation-accuracy benchmark.
+It submits a limited request for a Tallahassee-area coordinate and checks for a finite, plausible result. It checks connectivity, not elevation accuracy.
 
 Remove the temporary environment variable afterward:
 

@@ -10,6 +10,7 @@ nav:
   - Home: index.md
   - API reference: api.md
   - Architecture: architecture.md
+  - Security model: security.md
   - Verification: verification.md
   - ArcGIS Pro roadmap: arcgis-pro.md
   - Public web interface: web-interface.md

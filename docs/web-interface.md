@@ -1,7 +1,5 @@
 # Public web interface
 
-| `/` | Terrain elevation API overview and links to the demonstration, notebooks, and OpenAPI documentation |
-
 ## Routes
 
 | Route | Purpose |
@@ -9,18 +7,17 @@
 | `/` | Terrain elevation API overview and links to the demonstration, notebooks, and OpenAPI documentation |
 | `/elevation` | Redirect to the runnable examples on the Logic Cloud Geo website |
 | `/elevation/demo` | MapLibre point and line demonstration |
-| `/downloads/elevation-api-examples.ipynb` | Reviewed single-point and keyed-list notebook |
-| `/downloads/topographic-profile.ipynb` | Reviewed topographic-profile notebook |
-| `/docs` | FastAPI-generated OpenAPI interface |
+| `/downloads/elevation-api-examples.ipynb` | Single-point and keyed-list notebook |
+| `/downloads/topographic-profile.ipynb` | Topographic-profile notebook |
+| `/docs` | Interactive OpenAPI documentation (Swagger UI) |
+| `/redoc` | OpenAPI reference (ReDoc) |
 | `/health` | Process health response |
 
-Static HTML, CSS, and JavaScript are under `app/static/`. `app/web.py` serves the public pages and exposes only the two explicitly allowlisted notebooks. The `Dockerfile` includes the notebook directory so downloadable artifacts match the reviewed repository versions.
-
-
+Static HTML, CSS, and JavaScript are under `app/static/`. `app/web.py` serves the public pages and exposes only the two explicitly allowlisted notebooks.
 
 ## Why the interface is served by FastAPI
 
-The first release does not require a JavaScript framework or a separate frontend build:
+The interface uses plain HTML, CSS and JavaScript with no separate build:
 
 1. The browser interface and API share the same public hostname.
 2. Relative same-origin requests avoid unnecessary cross-origin configuration.
@@ -30,7 +27,7 @@ The first release does not require a JavaScript framework or a separate frontend
 
 ## Map sources and analytical source
 
-The demonstration deliberately distinguishes display data from analysis data:
+Display data and analysis data come from different sources:
 
 | Role | Source | Use |
 | --- | --- | --- |
@@ -41,9 +38,9 @@ The demonstration deliberately distinguishes display data from analysis data:
 The terrain-exaggeration slider changes only MapLibre's visual mesh. It never changes coordinates
 or elevations returned by the API. The interface repeats this distinction next to the results.
 
-External display services are convenient for the free demonstration but are runtime dependencies.
-A later production-hardening phase can pin or self-host the required basemap style, fonts, and
-terrain tiles if availability guarantees become important.
+The basemap, fonts and terrain tiles are runtime dependencies on external services. MapLibre,
+Swagger UI and ReDoc load from a CDN at exact versions with integrity hashes. To update one, change
+its version and hash in the page and its version in `app/security_headers.py`.
 
 ## Drawing workflow
 
@@ -68,9 +65,8 @@ terrain tiles if availability guarantees become important.
 8. The response becomes map samples, summary statistics, a line-only SVG profile, a table, and a
    downloadable CSV.
 
-This is intentionally a demonstration sampling policy. It does not claim that sparse samples
-reconstruct every unsampled terrain feature. Advanced users should use the downloadable profile
-notebook when they need explicit control of point spacing, batching, source fields, and exports.
+Sparse samples can miss terrain features between points. Use the downloadable profile
+notebook for control of point spacing, batching, source fields, and exports.
 
 ## Florida 3D presentation
 
@@ -89,9 +85,8 @@ setting so it cannot be confused with analytical elevation scaling.
 - Notebook filenames are allow-listed instead of accepting arbitrary filesystem paths.
 - Unit selection is passed to the API rather than converted independently in the browser.
 
-Client-side limits improve the demonstration experience but are not security boundaries. Before a
-high-traffic public launch, consider Azure request telemetry, server-side rate limiting, a written
-acceptable-use policy, and alerts for unusual request volume or upstream errors.
+Client-side limits are not security boundaries. The [security model](security.md) lists the server
+controls.
 
 ## Local verification
 
@@ -117,4 +112,4 @@ browser with WebGL and internet access to OpenFreeMap, the MapLibre CDN, and the
 
 The public repository contains the application, `Dockerfile`, deterministic tests, examples, notebooks, and continuous-integration workflow.
 
-Cloud-account configuration, resource identifiers, credentials, DNS procedures, and operational deployment instructions are maintained separately. A deployment transition should occur only after the public repository passes its complete offline test and documentation suite.
+Cloud-account configuration, resource identifiers, credentials, DNS procedures, and operational deployment instructions are maintained separately.

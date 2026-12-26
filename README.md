@@ -8,9 +8,9 @@ The project includes:
 - source and reference metadata in API responses;
 - deterministic tests that do not contact USGS by default;
 - a MapLibre point and line demonstration;
-- reviewed Jupyter notebooks;
+- Jupyter notebooks;
 - synthetic Florida sample data; and
-- documentation for Python, browser, and ArcGIS Pro clients.
+- documentation for Python and browser clients, and a roadmap for ArcGIS Pro.
 
 ## Live service
 
@@ -26,6 +26,8 @@ Inputs are WGS 84 geographic coordinates in decimal degrees:
 
 - `longitude`: x-coordinate in EPSG:4326
 - `latitude`: y-coordinate in EPSG:4326
+
+USGS 3DEP covers the United States and its territories. Points outside its coverage return `no_data`.
 
 Returned elevations are samples from an approximately 10-meter bare-earth DEM. They are not surveyed benchmarks and should not be represented as survey-grade elevations.
 
@@ -64,6 +66,13 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[dev,docs,notebooks]"
 ```
 
+The container and CI install the exact versions in `requirements.txt` and `requirements-dev.txt`. After changing dependencies in `pyproject.toml`, regenerate both files with [uv](https://docs.astral.sh/uv/):
+
+```powershell
+uv pip compile pyproject.toml --universal --python-version 3.12 --generate-hashes --no-header -o requirements.txt
+uv pip compile pyproject.toml --extra dev --extra docs --universal --python-version 3.12 --generate-hashes --no-header -c requirements.txt -o requirements-dev.txt
+```
+
 Start the API:
 
 ```powershell
@@ -86,7 +95,7 @@ python -m pytest -m "not integration"
 python -m mkdocs build --strict
 ```
 
-The live provider test is deliberately opt-in and should be used sparingly:
+The live provider test contacts USGS and runs only when enabled:
 
 ```powershell
 $env:RUN_LIVE_USGS_TESTS = "1"
@@ -111,7 +120,7 @@ python -m jupyter lab
 ```text
 app/          FastAPI application and browser interface
 docs/         Public user and developer documentation
-notebooks/    Reviewed instructional notebooks
+notebooks/    Instructional notebooks
 sample_data/  Synthetic request and profile inputs
 tests/        Deterministic and opt-in integration tests
 ```

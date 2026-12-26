@@ -15,7 +15,7 @@ notebooks/elevation_api_examples.ipynb
 3. Submit an ordered list of uniquely keyed points.
 4. Preserve each user-supplied `db_key`.
 5. Join results back to the original table.
-6. Export reviewed results to CSV.
+6. Export results to CSV.
 
 ## Start the notebook
 
@@ -36,7 +36,7 @@ Confirm that the selected kernel belongs to the repository’s `.venv`.
 
 ## Service URL
 
-The reviewed public endpoint is:
+The public endpoint is:
 
 ```text
 https://elevation.logiccloudgeo.com
