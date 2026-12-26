@@ -60,7 +60,7 @@ class Py3DEPProvider:
             return []
 
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + self.queue_timeout_seconds + self.timeout_seconds
+        deadline = loop.time() + self.timeout_seconds
         for attempt in range(1, self.max_attempts + 1):
             try:
                 elevations = await self._run_query(coordinates, deadline)
@@ -90,30 +90,45 @@ class Py3DEPProvider:
         coordinates: Sequence[Coordinate],
         deadline: float,
     ) -> list[float | None]:
+        loop = asyncio.get_running_loop()
+        queue_timeout = min(self.queue_timeout_seconds, deadline - loop.time())
         try:
-            await asyncio.wait_for(self._semaphore.acquire(), timeout=self.queue_timeout_seconds)
+            await asyncio.wait_for(self._semaphore.acquire(), timeout=queue_timeout)
         except TimeoutError as exc:
             raise ProviderBusyError("elevation service is busy; retry shortly") from exc
 
-        loop = asyncio.get_running_loop()
-        future = loop.run_in_executor(self._executor, self._query, coordinates, self._bypass_cache)
+        time_left = deadline - loop.time()
+        if time_left <= 0:
+            self._semaphore.release()
+            raise self._timeout_error()
+
+        future = loop.run_in_executor(
+            self._executor, self._query, coordinates, self._bypass_cache, time_left
+        )
         future.add_done_callback(self._release_slot)
 
-        timeout = min(self.timeout_seconds, max(0.0, deadline - loop.time()))
-        done, _ = await asyncio.wait({future}, timeout=timeout)
+        done, _ = await asyncio.wait({future}, timeout=time_left)
         if not done:
             self._bypass_cache = True
-            raise ProviderTimeoutError(
-                f"USGS 3DEP did not respond within {self.timeout_seconds:g} seconds"
-            )
+            raise self._timeout_error()
         return future.result()
+
+    def _timeout_error(self) -> ProviderTimeoutError:
+        return ProviderTimeoutError(
+            f"USGS 3DEP query did not finish within {self.timeout_seconds:g} seconds"
+        )
 
     def _release_slot(self, future: asyncio.Future[list[float | None]]) -> None:
         self._semaphore.release()
         if not future.cancelled():
             future.exception()
 
-    def _query(self, coordinates: Sequence[Coordinate], bypass_cache: bool) -> list[float | None]:
+    def _query(
+        self,
+        coordinates: Sequence[Coordinate],
+        bypass_cache: bool,
+        time_left: float,
+    ) -> list[float | None]:
         try:
             import py3dep
             import rasterio
@@ -123,7 +138,7 @@ class Py3DEPProvider:
         coordinate_pairs = [
             (coordinate.longitude, coordinate.latitude) for coordinate in coordinates
         ]
-        http_timeout = min(MAX_HTTP_READ_SECONDS, math.ceil(self.timeout_seconds))
+        http_timeout = min(MAX_HTTP_READ_SECONDS, math.ceil(time_left))
         options = {
             "GDAL_HTTP_TIMEOUT": http_timeout,
             "GDAL_HTTP_CONNECTTIMEOUT": http_timeout,

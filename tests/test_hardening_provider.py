@@ -209,3 +209,59 @@ def test_cached_failures_are_bypassed_until_a_call_succeeds(monkeypatch, max_att
     asyncio.run(scenario())
 
     assert bypassed == [False] + [True] * max_attempts + [False]
+
+
+# Overall time limit
+
+
+def test_time_limit_covers_the_wait_for_a_slot(upstream) -> None:
+    double = upstream(delay=0.6)
+    provider = Py3DEPProvider(timeout_seconds=0.2, max_concurrency=1, queue_timeout_seconds=5)
+
+    async def scenario() -> float:
+        first = asyncio.create_task(provider.get_elevations(POINT))
+        await asyncio.sleep(0.05)
+        started = time.perf_counter()
+        with pytest.raises(ProviderBusyError):
+            await provider.get_elevations(POINT)
+        waited = time.perf_counter() - started
+        with pytest.raises(ProviderTimeoutError):
+            await first
+        return waited
+
+    assert asyncio.run(scenario()) < 0.4
+    assert double.calls == 1
+
+
+def test_time_limit_covers_every_attempt(upstream) -> None:
+    double = upstream(delay=0.3, failures=[ConnectionError("reset")] * 5)
+    provider = Py3DEPProvider(timeout_seconds=0.7, max_attempts=5)
+
+    async def scenario() -> float:
+        started = time.perf_counter()
+        with pytest.raises(ProviderTimeoutError):
+            await provider.get_elevations(POINT)
+        return time.perf_counter() - started
+
+    assert asyncio.run(scenario()) < 0.9
+    assert double.calls == 2
+
+
+def test_network_timeout_never_exceeds_the_time_left(monkeypatch) -> None:
+    rasterio_env = importlib.import_module("rasterio.env")
+    timeouts: list[int] = []
+
+    def elevation_bycoords(*_args, **_kwargs) -> float:
+        timeouts.append(int(rasterio_env.getenv()["GDAL_HTTP_TIMEOUT"]))
+        if len(timeouts) == 1:
+            time.sleep(1.1)
+            raise ConnectionError("reset")
+        return 1.0
+
+    monkeypatch.setitem(
+        sys.modules, "py3dep", SimpleNamespace(elevation_bycoords=elevation_bycoords)
+    )
+
+    asyncio.run(Py3DEPProvider(timeout_seconds=3).get_elevations(POINT))
+
+    assert timeouts == [3, 2]
