@@ -58,4 +58,14 @@ with `status: "no_data"` and `elevation: null`.
 - The default maximum request-body size is 1,000,000 bytes.
 
 Structurally invalid requests return HTTP 422 without contacting the elevation provider.
-Oversized valid batches return HTTP 413.
+Oversized batches and request bodies return HTTP 413. Validation errors name the field and the
+problem but do not repeat the submitted value.
+
+## Coverage and upstream errors
+
+USGS 3DEP covers the United States and its territories. Points outside its coverage return
+`status: "no_data"`.
+
+- HTTP 502: the USGS query failed.
+- HTTP 503: every upstream slot is busy. Retry after the number of seconds in `Retry-After`.
+- HTTP 504: USGS did not respond in time.

@@ -32,6 +32,7 @@ class Settings:
     upstream_timeout_seconds: float
     upstream_max_concurrency: int
     upstream_max_attempts: int
+    upstream_queue_timeout_seconds: float
 
     @classmethod
     def from_environment(cls) -> Settings:
@@ -49,6 +50,7 @@ class Settings:
             upstream_timeout_seconds=_positive_float("UPSTREAM_TIMEOUT_SECONDS", 60.0),
             upstream_max_concurrency=_positive_int("UPSTREAM_MAX_CONCURRENCY", 2),
             upstream_max_attempts=_positive_int("UPSTREAM_MAX_ATTEMPTS", 3),
+            upstream_queue_timeout_seconds=_positive_float("UPSTREAM_QUEUE_TIMEOUT_SECONDS", 5.0),
         )
 
 

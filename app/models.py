@@ -14,6 +14,8 @@ from pydantic import (
     model_validator,
 )
 
+from app.config import get_settings
+
 DbKey = Annotated[
     str,
     StringConstraints(
@@ -61,7 +63,10 @@ class BulkElevationRequest(ApiModel):
     """A validated batch of keyed points."""
 
     units: ElevationUnits = ElevationUnits.METERS
-    points: Annotated[list[BulkPoint], Field(min_length=1)]
+    points: Annotated[
+        list[BulkPoint],
+        Field(min_length=1, max_length=get_settings().max_batch_size),
+    ]
 
     @model_validator(mode="after")
     def require_unique_keys(self) -> Self:

@@ -16,6 +16,8 @@ implementation without changing ArcGIS Pro, notebook, or browser clients.
 
 The provider runs blocking geospatial work outside FastAPI's event loop. It also applies a
 configurable timeout, retry count, exponential delay, and per-process concurrency limit.
+Only network errors are retried. A timed-out call keeps its concurrency slot until it ends, and a
+request that waits longer than `UPSTREAM_QUEUE_TIMEOUT_SECONDS` for a slot returns HTTP 503.
 The default HyRiver cache is redirected to `/tmp/hyriver` in the container.
 
 The initial deployment should use one application instance while behavior and request volume

@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 
 from app import __version__
 from app.api import router
 from app.config import get_settings
+from app.errors import validation_error_response
 from app.middleware import MaxRequestBodySizeMiddleware
 from app.web import STATIC_ROOT
 from app.web import router as web_router
@@ -29,6 +31,7 @@ app.add_middleware(
     MaxRequestBodySizeMiddleware,
     max_bytes=get_settings().max_request_body_bytes,
 )
+app.add_exception_handler(RequestValidationError, validation_error_response)
 app.include_router(router)
 app.mount("/static", StaticFiles(directory=STATIC_ROOT), name="static")
 app.include_router(web_router)

@@ -26,6 +26,8 @@ from app.service import BatchTooLargeError, ElevationService
 
 router = APIRouter()
 
+RETRY_AFTER_SECONDS = "5"
+
 LatitudeQuery = Annotated[
     float,
     Query(ge=-90.0, le=90.0, allow_inf_nan=False, description="EPSG:4326 latitude"),
@@ -51,6 +53,7 @@ def _raise_http_error(exc: Exception) -> None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={"code": "provider_unavailable", "message": str(exc)},
+            headers={"Retry-After": RETRY_AFTER_SECONDS},
         ) from exc
     if isinstance(exc, ProviderTimeoutError):
         raise HTTPException(

@@ -5,14 +5,20 @@ from __future__ import annotations
 import asyncio
 import math
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from app.providers.base import (
     Coordinate,
     ElevationProviderError,
+    ProviderBusyError,
     ProviderTimeoutError,
     ProviderUnavailableError,
 )
+
+MIN_PLAUSIBLE_ELEVATION_M = -500.0
+MAX_PLAUSIBLE_ELEVATION_M = 9_000.0
+MAX_HTTP_READ_SECONDS = 20
 
 
 class Py3DEPProvider:
@@ -30,45 +36,74 @@ class Py3DEPProvider:
         timeout_seconds: float = 60.0,
         max_concurrency: int = 2,
         max_attempts: int = 3,
+        queue_timeout_seconds: float = 5.0,
     ) -> None:
         if source not in {"tep", "tnm"}:
             raise ValueError("source must be 'tep' or 'tnm'")
         self.source = source
         self.timeout_seconds = timeout_seconds
         self.max_attempts = max_attempts
+        self.queue_timeout_seconds = queue_timeout_seconds
         self._semaphore = asyncio.Semaphore(max_concurrency)
+        self._executor = ThreadPoolExecutor(
+            max_workers=max_concurrency,
+            thread_name_prefix="usgs-3dep",
+        )
 
     async def get_elevations(self, coordinates: Sequence[Coordinate]) -> list[float | None]:
         if not coordinates:
             return []
 
-        async with self._semaphore:
-            for attempt in range(1, self.max_attempts + 1):
-                try:
-                    return await asyncio.wait_for(
-                        asyncio.to_thread(self._query, coordinates),
-                        timeout=self.timeout_seconds,
-                    )
-                except TimeoutError as exc:
-                    if attempt == self.max_attempts:
-                        raise ProviderTimeoutError(
-                            f"USGS 3DEP did not respond within {self.timeout_seconds:g} seconds"
-                        ) from exc
-                except ProviderUnavailableError:
-                    raise
-                except Exception as exc:
-                    if attempt == self.max_attempts:
-                        raise ElevationProviderError(
-                            f"USGS 3DEP query failed after {self.max_attempts} attempts"
-                        ) from exc
-
-                await asyncio.sleep(0.25 * (2 ** (attempt - 1)))
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.queue_timeout_seconds + self.timeout_seconds
+        for attempt in range(1, self.max_attempts + 1):
+            try:
+                return await self._run_query(coordinates, deadline)
+            except OSError as exc:
+                delay = 0.25 * (2 ** (attempt - 1))
+                if attempt == self.max_attempts or loop.time() + delay >= deadline:
+                    raise ElevationProviderError(
+                        f"USGS 3DEP query failed after {attempt} attempts"
+                    ) from exc
+                await asyncio.sleep(delay)
+            except ElevationProviderError:
+                raise
+            except Exception as exc:
+                raise ElevationProviderError("USGS 3DEP query failed") from exc
 
         raise ElevationProviderError("USGS 3DEP query failed")
+
+    async def _run_query(
+        self,
+        coordinates: Sequence[Coordinate],
+        deadline: float,
+    ) -> list[float | None]:
+        try:
+            await asyncio.wait_for(self._semaphore.acquire(), timeout=self.queue_timeout_seconds)
+        except TimeoutError as exc:
+            raise ProviderBusyError("elevation service is busy; retry shortly") from exc
+
+        loop = asyncio.get_running_loop()
+        future = loop.run_in_executor(self._executor, self._query, coordinates)
+        future.add_done_callback(self._release_slot)
+
+        timeout = min(self.timeout_seconds, max(0.0, deadline - loop.time()))
+        done, _ = await asyncio.wait({future}, timeout=timeout)
+        if not done:
+            raise ProviderTimeoutError(
+                f"USGS 3DEP did not respond within {self.timeout_seconds:g} seconds"
+            )
+        return future.result()
+
+    def _release_slot(self, future: asyncio.Future[list[float | None]]) -> None:
+        self._semaphore.release()
+        if not future.cancelled():
+            future.exception()
 
     def _query(self, coordinates: Sequence[Coordinate]) -> list[float | None]:
         try:
             import py3dep
+            import rasterio
         except ImportError as exc:
             raise ProviderUnavailableError(
                 "py3dep is not installed; install the application dependencies"
@@ -77,11 +112,16 @@ class Py3DEPProvider:
         coordinate_pairs = [
             (coordinate.longitude, coordinate.latitude) for coordinate in coordinates
         ]
-        values: Any = py3dep.elevation_bycoords(
-            coordinate_pairs,
-            crs=4326,
-            source=self.source,
-        )
+        http_timeout = min(MAX_HTTP_READ_SECONDS, math.ceil(self.timeout_seconds))
+        with rasterio.Env(
+            GDAL_HTTP_TIMEOUT=http_timeout,
+            GDAL_HTTP_CONNECTTIMEOUT=http_timeout,
+        ):
+            values: Any = py3dep.elevation_bycoords(
+                coordinate_pairs,
+                crs=4326,
+                source=self.source,
+            )
         if not isinstance(values, Sequence) or isinstance(values, (str, bytes)):
             values = [values]
         if len(values) != len(coordinates):
@@ -89,11 +129,13 @@ class Py3DEPProvider:
                 "USGS 3DEP returned a different number of elevations than requested"
             )
 
-        normalized: list[float | None] = []
-        for value in values:
-            if value is None:
-                normalized.append(None)
-                continue
-            numeric_value = float(value)
-            normalized.append(numeric_value if math.isfinite(numeric_value) else None)
-        return normalized
+        return [self._normalize(value) for value in values]
+
+    @staticmethod
+    def _normalize(value: Any) -> float | None:
+        if value is None:
+            return None
+        elevation = float(value)
+        if MIN_PLAUSIBLE_ELEVATION_M <= elevation <= MAX_PLAUSIBLE_ELEVATION_M:
+            return elevation
+        return None

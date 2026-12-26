@@ -2,12 +2,24 @@
 
 from __future__ import annotations
 
+from fastapi import HTTPException
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 
-class RequestBodyTooLargeError(RuntimeError):
+class RequestBodyTooLargeError(HTTPException):
     """Internal control-flow exception for an oversized streamed body."""
+
+    def __init__(self, max_bytes: int) -> None:
+        super().__init__(status_code=413, detail=_too_large_detail(max_bytes))
+
+
+def _too_large_detail(max_bytes: int) -> dict[str, str | int]:
+    return {
+        "code": "request_body_too_large",
+        "message": f"request body exceeds {max_bytes} bytes",
+        "maximum_bytes": max_bytes,
+    }
 
 
 class MaxRequestBodySizeMiddleware:
@@ -41,7 +53,7 @@ class MaxRequestBodySizeMiddleware:
             if message["type"] == "http.request":
                 received_bytes += len(message.get("body", b""))
                 if received_bytes > self.max_bytes:
-                    raise RequestBodyTooLargeError
+                    raise RequestBodyTooLargeError(self.max_bytes)
             return message
 
         try:
@@ -52,12 +64,6 @@ class MaxRequestBodySizeMiddleware:
     async def _reject(self, scope: Scope, receive: Receive, send: Send) -> None:
         response = JSONResponse(
             status_code=413,
-            content={
-                "detail": {
-                    "code": "request_body_too_large",
-                    "message": f"request body exceeds {self.max_bytes} bytes",
-                    "maximum_bytes": self.max_bytes,
-                }
-            },
+            content={"detail": _too_large_detail(self.max_bytes)},
         )
         await response(scope, receive, send)

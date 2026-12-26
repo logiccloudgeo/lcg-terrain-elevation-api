@@ -17,5 +17,6 @@ def get_elevation_service() -> ElevationService:
         timeout_seconds=settings.upstream_timeout_seconds,
         max_concurrency=settings.upstream_max_concurrency,
         max_attempts=settings.upstream_max_attempts,
+        queue_timeout_seconds=settings.upstream_queue_timeout_seconds,
     )
     return ElevationService(provider, max_batch_size=settings.max_batch_size)

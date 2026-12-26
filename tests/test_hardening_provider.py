@@ -1,0 +1,181 @@
+from __future__ import annotations
+
+import asyncio
+import importlib
+import sys
+import threading
+import time
+from collections.abc import Callable, Sequence
+from types import SimpleNamespace
+
+import pytest
+
+from app.providers import Coordinate, Py3DEPProvider
+from app.providers.base import ElevationProviderError, ProviderBusyError, ProviderTimeoutError
+
+POINT = [Coordinate(longitude=-84.28, latitude=30.44)]
+PAIR = [
+    Coordinate(longitude=-84.28, latitude=30.44),
+    Coordinate(longitude=-85.0, latitude=27.0),
+]
+
+
+# Upstream double
+
+
+class UpstreamDouble:
+    def __init__(
+        self,
+        delay: float = 0.0,
+        failures: Sequence[Exception] = (),
+        values: Sequence[float] | None = None,
+    ) -> None:
+        self.delay = delay
+        self.failures = list(failures)
+        self.values = values
+        self.calls = 0
+        self.active = 0
+        self.peak = 0
+        self.lock = threading.Lock()
+
+    def elevation_bycoords(self, coordinates, *, crs, source):
+        with self.lock:
+            self.calls += 1
+            self.active += 1
+            self.peak = max(self.peak, self.active)
+            failure = self.failures.pop(0) if self.failures else None
+        try:
+            if self.delay:
+                time.sleep(self.delay)
+            if failure is not None:
+                raise failure
+            if self.values is not None:
+                return list(self.values)
+            return [1.0] * len(coordinates)
+        finally:
+            with self.lock:
+                self.active -= 1
+
+
+@pytest.fixture
+def upstream(monkeypatch) -> Callable[..., UpstreamDouble]:
+    importlib.import_module("rasterio")
+
+    def install(**kwargs) -> UpstreamDouble:
+        double = UpstreamDouble(**kwargs)
+        module = SimpleNamespace(elevation_bycoords=double.elevation_bycoords)
+        monkeypatch.setitem(sys.modules, "py3dep", module)
+        return double
+
+    return install
+
+
+# Finding 2: timeouts
+
+
+def test_timed_out_call_is_not_retried_while_still_running(upstream) -> None:
+    double = upstream(delay=1.0)
+    provider = Py3DEPProvider(timeout_seconds=0.05, max_attempts=3)
+
+    with pytest.raises(ProviderTimeoutError):
+        asyncio.run(provider.get_elevations(POINT))
+
+    assert double.peak == 1
+    assert double.calls == 1
+
+
+# Finding 1: bounded wait for an upstream slot
+
+
+def test_waiting_for_upstream_slot_is_bounded(upstream) -> None:
+    upstream(delay=0.5)
+    provider = Py3DEPProvider(
+        timeout_seconds=5,
+        max_concurrency=1,
+        queue_timeout_seconds=0.1,
+    )
+
+    async def scenario() -> float:
+        first = asyncio.create_task(provider.get_elevations(POINT))
+        await asyncio.sleep(0.05)
+        started = time.perf_counter()
+        with pytest.raises(ElevationProviderError):
+            await provider.get_elevations(POINT)
+        waited = time.perf_counter() - started
+        await first
+        return waited
+
+    assert asyncio.run(scenario()) < 0.3
+
+
+# Finding 3: retry policy
+
+
+def test_deterministic_error_is_not_retried(upstream) -> None:
+    double = upstream(failures=[ValueError("bad coordinate")] * 3)
+    provider = Py3DEPProvider(max_attempts=3)
+
+    with pytest.raises(ElevationProviderError):
+        asyncio.run(provider.get_elevations(POINT))
+
+    assert double.calls == 1
+
+
+def test_transient_error_is_retried(upstream) -> None:
+    double = upstream(failures=[ConnectionError("reset")])
+    provider = Py3DEPProvider(max_attempts=3)
+
+    assert asyncio.run(provider.get_elevations(POINT)) == [1.0]
+    assert double.calls == 2
+
+
+def test_mismatched_upstream_count_is_not_retried(upstream) -> None:
+    double = upstream(values=[1.0])
+    provider = Py3DEPProvider(max_attempts=3)
+
+    with pytest.raises(ElevationProviderError):
+        asyncio.run(provider.get_elevations(PAIR))
+
+    assert double.calls == 1
+
+
+# Finding 2: abandoned calls keep their slot
+
+
+def test_timed_out_call_holds_its_slot_until_it_ends(upstream) -> None:
+    double = upstream(delay=0.4)
+    provider = Py3DEPProvider(
+        timeout_seconds=0.05,
+        max_concurrency=1,
+        queue_timeout_seconds=0.1,
+    )
+
+    async def scenario() -> None:
+        with pytest.raises(ProviderTimeoutError):
+            await provider.get_elevations(POINT)
+        with pytest.raises(ProviderBusyError):
+            await provider.get_elevations(POINT)
+        await asyncio.sleep(0.5)
+        with pytest.raises(ProviderTimeoutError):
+            await provider.get_elevations(POINT)
+
+    asyncio.run(scenario())
+    assert double.calls == 2
+    assert double.peak == 1
+
+
+# Finding 28: missing-data marker
+
+
+@pytest.mark.parametrize("marker", [-999999.0, -9999.0, 3.4e38, float("nan"), float("inf")])
+def test_missing_data_marker_becomes_no_data(upstream, marker: float) -> None:
+    upstream(values=[62.4, marker])
+
+    assert asyncio.run(Py3DEPProvider().get_elevations(PAIR)) == [62.4, None]
+
+
+@pytest.mark.parametrize("elevation", [-86.0, 0.0, 6190.0])
+def test_real_extremes_are_kept(upstream, elevation: float) -> None:
+    upstream(values=[elevation])
+
+    assert asyncio.run(Py3DEPProvider().get_elevations(POINT)) == [elevation]
