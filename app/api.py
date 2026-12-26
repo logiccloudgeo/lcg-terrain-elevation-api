@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from app import __version__
 from app.config import get_settings
@@ -24,6 +25,7 @@ from app.providers.base import (
 )
 from app.service import BatchTooLargeError, ElevationService
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 RETRY_AFTER_SECONDS = "5"
@@ -49,6 +51,12 @@ def _raise_http_error(exc: Exception) -> None:
                 "maximum": exc.maximum,
             },
         ) from exc
+    if isinstance(exc, ElevationProviderError):
+        cause = exc.__cause__ or exc
+        logger.warning(
+            "elevation_failure",
+            extra={"fields": {"error": type(exc).__name__, "cause": type(cause).__name__}},
+        )
     if isinstance(exc, ProviderUnavailableError):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -87,6 +95,7 @@ async def health() -> HealthResponse:
     tags=["Elevation"],
 )
 async def point_elevation(
+    http_request: Request,
     longitude: LongitudeQuery,
     latitude: LatitudeQuery,
     service: ServiceDependency,
@@ -94,6 +103,7 @@ async def point_elevation(
 ) -> SingleElevationResponse:
     """Return a 3DEP bare-earth elevation for one EPSG:4326 coordinate."""
 
+    http_request.state.point_count = 1
     point = BulkPoint(db_key="point", latitude=latitude, longitude=longitude)
     try:
         bulk_response = await service.query([point], units)
@@ -112,11 +122,13 @@ async def point_elevation(
     tags=["Elevation"],
 )
 async def bulk_elevations(
+    http_request: Request,
     request: BulkElevationRequest,
     service: ServiceDependency,
 ) -> BulkElevationResponse:
     """Return elevations for an ordered list of keyed EPSG:4326 points."""
 
+    http_request.state.point_count = len(request.points)
     try:
         return await service.query(request.points, request.units)
     except Exception as exc:

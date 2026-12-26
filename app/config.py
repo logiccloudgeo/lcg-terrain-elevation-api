@@ -14,6 +14,13 @@ def _positive_int(name: str, default: int) -> int:
     return value
 
 
+def _non_negative_int(name: str, default: int) -> int:
+    value = int(os.getenv(name, str(default)))
+    if value < 0:
+        raise ValueError(f"{name} must be at least 0")
+    return value
+
+
 def _positive_float(name: str, default: float) -> float:
     value = float(os.getenv(name, str(default)))
     if value <= 0:
@@ -33,6 +40,9 @@ class Settings:
     upstream_max_concurrency: int
     upstream_max_attempts: int
     upstream_queue_timeout_seconds: float
+    point_requests_per_minute: int
+    batch_requests_per_minute: int
+    trusted_proxy_count: int
 
     @classmethod
     def from_environment(cls) -> Settings:
@@ -51,6 +61,9 @@ class Settings:
             upstream_max_concurrency=_positive_int("UPSTREAM_MAX_CONCURRENCY", 2),
             upstream_max_attempts=_positive_int("UPSTREAM_MAX_ATTEMPTS", 3),
             upstream_queue_timeout_seconds=_positive_float("UPSTREAM_QUEUE_TIMEOUT_SECONDS", 5.0),
+            point_requests_per_minute=_positive_int("POINT_REQUESTS_PER_MINUTE", 60),
+            batch_requests_per_minute=_positive_int("BATCH_REQUESTS_PER_MINUTE", 30),
+            trusted_proxy_count=_non_negative_int("TRUSTED_PROXY_COUNT", 0),
         )
 
 

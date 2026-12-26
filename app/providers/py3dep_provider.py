@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -19,6 +20,8 @@ from app.providers.base import (
 MIN_PLAUSIBLE_ELEVATION_M = -500.0
 MAX_PLAUSIBLE_ELEVATION_M = 9_000.0
 MAX_HTTP_READ_SECONDS = 20
+
+logger = logging.getLogger(__name__)
 
 
 class Py3DEPProvider:
@@ -65,6 +68,10 @@ class Py3DEPProvider:
                     raise ElevationProviderError(
                         f"USGS 3DEP query failed after {attempt} attempts"
                     ) from exc
+                logger.warning(
+                    "upstream_retry",
+                    extra={"fields": {"attempt": attempt, "cause": type(exc).__name__}},
+                )
                 await asyncio.sleep(delay)
             except ElevationProviderError:
                 raise

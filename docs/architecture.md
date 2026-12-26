@@ -23,3 +23,18 @@ The default HyRiver cache is redirected to `/tmp/hyriver` in the container.
 The initial deployment should use one application instance while behavior and request volume
 are measured. A shared cache or distributed rate limiter can be added before horizontal
 scaling.
+
+## Rate limits and client addresses
+
+Rate limits are kept in memory for each process, so each extra instance or worker adds its own
+allowance. `TRUSTED_PROXY_COUNT` is the number of proxies in front of the application. The client
+address is read that many entries from the end of `X-Forwarded-For`, because earlier entries can be
+forged. The container sets it to 1 for Azure App Service. Raise it to 2 if Azure Front Door or
+another proxy is added.
+
+## Logs
+
+The application writes one JSON line per request to standard output with the request ID, method,
+path, status, duration, client address and point count. Query strings and bodies are not logged,
+and successful health checks are skipped. `upstream_retry` and `elevation_failure` lines record
+USGS problems.

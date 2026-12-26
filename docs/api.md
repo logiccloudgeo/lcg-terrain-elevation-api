@@ -66,6 +66,10 @@ problem but do not repeat the submitted value.
 USGS 3DEP covers the United States and its territories. Points outside its coverage return
 `status: "no_data"`.
 
+- HTTP 429: the client passed its request limit. The default limits are 60 point requests and 30
+  batch requests per minute. Retry after the number of seconds in `Retry-After`.
 - HTTP 502: the USGS query failed.
 - HTTP 503: every upstream slot is busy. Retry after the number of seconds in `Retry-After`.
 - HTTP 504: USGS did not respond in time.
+
+Every response has an `X-Request-ID` header that identifies the request in the service logs.
