@@ -49,6 +49,7 @@ class Py3DEPProvider:
         self.max_attempts = max_attempts
         self.queue_timeout_seconds = queue_timeout_seconds
         self._bypass_cache = False
+        self._failure_count = 0
         self._semaphore = asyncio.Semaphore(max_concurrency)
         self._executor = ThreadPoolExecutor(
             max_workers=max_concurrency,
@@ -61,13 +62,12 @@ class Py3DEPProvider:
 
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.timeout_seconds
+        has_failed = False
         for attempt in range(1, self.max_attempts + 1):
             try:
-                elevations = await self._run_query(coordinates, deadline)
-                self._bypass_cache = False
-                return elevations
+                return await self._run_query(coordinates, deadline, has_failed)
             except OSError as exc:
-                self._bypass_cache = True
+                has_failed = True
                 delay = 0.25 * (2 ** (attempt - 1))
                 if attempt == self.max_attempts or loop.time() + delay >= deadline:
                     raise ElevationProviderError(
@@ -89,6 +89,7 @@ class Py3DEPProvider:
         self,
         coordinates: Sequence[Coordinate],
         deadline: float,
+        has_failed: bool,
     ) -> list[float | None]:
         loop = asyncio.get_running_loop()
         queue_timeout = min(self.queue_timeout_seconds, deadline - loop.time())
@@ -102,16 +103,25 @@ class Py3DEPProvider:
             self._semaphore.release()
             raise self._timeout_error()
 
+        failures_at_start = self._failure_count
+        bypass_cache = has_failed or self._bypass_cache
         future = loop.run_in_executor(
-            self._executor, self._query, coordinates, self._bypass_cache, time_left
+            self._executor, self._query, coordinates, bypass_cache, time_left
         )
         future.add_done_callback(self._release_slot)
 
         done, _ = await asyncio.wait({future}, timeout=time_left)
         if not done:
-            self._bypass_cache = True
+            self._record_failure()
             raise self._timeout_error()
-        return future.result()
+        elevations = future.result()
+        if self._failure_count == failures_at_start:
+            self._bypass_cache = False
+        return elevations
+
+    def _record_failure(self) -> None:
+        self._failure_count += 1
+        self._bypass_cache = True
 
     def _timeout_error(self) -> ProviderTimeoutError:
         return ProviderTimeoutError(
@@ -120,8 +130,8 @@ class Py3DEPProvider:
 
     def _release_slot(self, future: asyncio.Future[list[float | None]]) -> None:
         self._semaphore.release()
-        if not future.cancelled():
-            future.exception()
+        if not future.cancelled() and isinstance(future.exception(), OSError):
+            self._record_failure()
 
     def _query(
         self,

@@ -284,3 +284,85 @@ def test_nine_simultaneous_points_all_succeed(upstream) -> None:
 
     assert asyncio.run(scenario()) == [[1.0]] * 9
     assert double.peak == settings.upstream_max_concurrency
+
+
+# Interleaved outage recovery
+
+
+class ScriptedUpstream:
+    def __init__(self, monkeypatch, outcomes: dict[float, list[object]]) -> None:
+        self.getenv = importlib.import_module("rasterio.env").getenv
+        self.outcomes = outcomes
+        self.bypassed: dict[float, list[bool]] = {key: [] for key in outcomes}
+        module = SimpleNamespace(elevation_bycoords=self.elevation_bycoords)
+        monkeypatch.setitem(sys.modules, "py3dep", module)
+
+    def elevation_bycoords(self, coordinates, **_kwargs) -> float:
+        latitude = coordinates[0][1]
+        self.bypassed[latitude].append("CPL_VSIL_CURL_NON_CACHED" in self.getenv())
+        delay, outcome = self.outcomes[latitude].pop(0)
+        time.sleep(delay)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+def at(latitude: float) -> list[Coordinate]:
+    return [Coordinate(longitude=-84.0, latitude=latitude)]
+
+
+def test_other_success_keeps_bypass_for_a_retrying_request(monkeypatch) -> None:
+    double = ScriptedUpstream(
+        monkeypatch,
+        {30.0: [(0, OSError("outage")), (0, OSError("outage")), (0, 5.0)], 31.0: [(0, 6.0)] * 2},
+    )
+    provider = Py3DEPProvider()
+
+    async def scenario() -> list[float | None]:
+        failing = asyncio.create_task(provider.get_elevations(at(30.0)))
+        await asyncio.sleep(0.1)
+        assert await provider.get_elevations(at(31.0)) == [6.0]
+        await asyncio.sleep(0.3)
+        assert await provider.get_elevations(at(31.0)) == [6.0]
+        return await failing
+
+    assert asyncio.run(scenario()) == [5.0]
+    assert double.bypassed[30.0] == [False, True, True]
+
+
+def test_success_that_started_before_a_failure_keeps_bypass_on(monkeypatch) -> None:
+    double = ScriptedUpstream(
+        monkeypatch,
+        {30.0: [(0, OSError("outage"))], 31.0: [(0.2, 6.0)], 32.0: [(0, 7.0), (0, 7.0)]},
+    )
+    provider = Py3DEPProvider(max_attempts=1)
+
+    async def scenario() -> None:
+        slow_success = asyncio.create_task(provider.get_elevations(at(31.0)))
+        await asyncio.sleep(0.05)
+        with pytest.raises(ElevationProviderError):
+            await provider.get_elevations(at(30.0))
+        await slow_success
+        await provider.get_elevations(at(32.0))
+        await provider.get_elevations(at(32.0))
+
+    asyncio.run(scenario())
+    assert double.bypassed[32.0] == [True, False]
+
+
+def test_failure_after_the_time_limit_turns_bypass_back_on(monkeypatch) -> None:
+    double = ScriptedUpstream(
+        monkeypatch,
+        {30.0: [(0.3, OSError("outage"))], 31.0: [(0, 6.0), (0, 6.0)]},
+    )
+    provider = Py3DEPProvider(timeout_seconds=0.1)
+
+    async def scenario() -> None:
+        with pytest.raises(ProviderTimeoutError):
+            await provider.get_elevations(at(30.0))
+        await provider.get_elevations(at(31.0))
+        await asyncio.sleep(0.3)
+        await provider.get_elevations(at(31.0))
+
+    asyncio.run(scenario())
+    assert double.bypassed[31.0] == [True, True]
