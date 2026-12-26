@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -46,3 +47,11 @@ def test_florida_profile_sample_has_ordered_valid_coordinates() -> None:
     assert len(sequences) == len(set(sequences))
     assert all(-90.0 <= latitude <= 90.0 for latitude in latitudes)
     assert all(-180.0 <= longitude <= 180.0 for longitude in longitudes)
+
+
+def test_profile_notebook_input_file_exists() -> None:
+    source = NOTEBOOK_PATH.read_text(encoding="utf-8")
+    match = re.search(r'\\"sample_data\\" / \\"([^"\\]+)\\"', source)
+
+    assert match is not None
+    assert (PROJECT_ROOT / "sample_data" / match.group(1)).is_file()
