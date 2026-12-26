@@ -537,11 +537,23 @@
 
     if (state.mode === "line" && successful.length >= 2) {
       elements.chart.hidden = false;
-      renderChart(successful, unitLabel);
+      renderChart(state.resultRows, unitLabel);
     } else {
       elements.chart.hidden = true;
       elements.chartContainer.replaceChildren();
     }
+  }
+
+  function splitAtGaps(rows) {
+    const runs = [];
+    let previousHasElevation = false;
+    rows.forEach((row) => {
+      const hasElevation = Number.isFinite(row.elevation);
+      if (hasElevation && previousHasElevation) runs.at(-1).push(row);
+      else if (hasElevation) runs.push([row]);
+      previousHasElevation = hasElevation;
+    });
+    return runs;
   }
 
   function renderChart(rows, units) {
@@ -551,8 +563,9 @@
     const plotWidth = width - margin.left - margin.right;
     const plotHeight = height - margin.top - margin.bottom;
     const maxDistance = Math.max(...rows.map((row) => row.distance_m / METERS_PER_MILE), 0.001);
-    let minElevation = Math.min(...rows.map((row) => row.elevation));
-    let maxElevation = Math.max(...rows.map((row) => row.elevation));
+    const elevations = rows.map((row) => row.elevation).filter(Number.isFinite);
+    let minElevation = Math.min(...elevations);
+    let maxElevation = Math.max(...elevations);
     const padding = Math.max((maxElevation - minElevation) * 0.1, units === "feet" ? 2 : 0.5);
     minElevation -= padding;
     maxElevation += padding;
@@ -560,11 +573,15 @@
     const x = (distance) => margin.left + (distance / maxDistance) * plotWidth;
     const y = (elevation) =>
       margin.top + ((maxElevation - elevation) / (maxElevation - minElevation)) * plotHeight;
-    const points = rows.map(
-      (row) => `${x(row.distance_m / METERS_PER_MILE).toFixed(2)},${y(row.elevation).toFixed(2)}`,
-    );
     const baseline = margin.top + plotHeight;
-    const areaPoints = `${margin.left},${baseline} ${points.join(" ")} ${margin.left + plotWidth},${baseline}`;
+    const profile = splitAtGaps(rows)
+      .map((run) => {
+        const xs = run.map((row) => x(row.distance_m / METERS_PER_MILE).toFixed(2));
+        const points = run.map((row, index) => `${xs[index]},${y(row.elevation).toFixed(2)}`);
+        const line = points.length === 1 ? [points[0], points[0]] : points;
+        return `<polygon class="chart-area" points="${xs[0]},${baseline} ${points.join(" ")} ${xs.at(-1)},${baseline}"></polygon><polyline class="chart-profile-line" points="${line.join(" ")}"></polyline>`;
+      })
+      .join("");
     const horizontalGrid = Array.from({ length: 5 }, (_, index) => {
       const fraction = index / 4;
       const gridY = margin.top + fraction * plotHeight;
@@ -587,8 +604,7 @@
         </defs>
         ${horizontalGrid}
         ${verticalGrid}
-        <polygon class="chart-area" points="${areaPoints}"></polygon>
-        <polyline class="chart-profile-line" points="${points.join(" ")}"></polyline>
+        ${profile}
         <text class="chart-label" x="${margin.left + plotWidth / 2}" y="${height - 5}" text-anchor="middle">Distance along line (miles)</text>
         <text class="chart-label" transform="translate(15 ${margin.top + plotHeight / 2}) rotate(-90)" text-anchor="middle">Elevation (${units})</text>
       </svg>`;
