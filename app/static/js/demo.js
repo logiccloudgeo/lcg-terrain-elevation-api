@@ -18,6 +18,7 @@
     resultRows: [],
     resultMetadata: null,
     spacingMeters: null,
+    requestId: 0,
   };
 
   const elements = {
@@ -142,7 +143,7 @@
     const coordinate = [event.lngLat.lng, event.lngLat.lat];
     if (state.mode === "point") {
       state.coordinates = [coordinate];
-      setStatus(`Point selected at ${coordinate[1].toFixed(5)}, ${coordinate[0].toFixed(5)}.`);
+      setStatus(`Point selected at ${coordinate[1].toFixed(5)}, ${normalizeLongitude(coordinate[0]).toFixed(5)}.`);
     } else {
       state.coordinates.push(coordinate);
       const count = state.coordinates.length;
@@ -265,28 +266,33 @@
   }
 
   async function analyzeGeometry() {
+    state.requestId += 1;
+    const requestId = state.requestId;
     elements.analyze.disabled = true;
     elements.analyze.textContent = "Requesting elevations…";
     setStatus("Sending coordinates to the elevation service.");
 
     try {
       if (state.mode === "point") {
-        await analyzePoint();
+        await analyzePoint(requestId);
       } else {
-        await analyzeLine();
+        await analyzeLine(requestId);
       }
+      if (requestId !== state.requestId) return;
       elements.results.hidden = false;
       elements.results.scrollIntoView({ behavior: "smooth", block: "start" });
       setStatus("Elevation request completed successfully.");
     } catch (error) {
+      if (requestId !== state.requestId) return;
       setStatus(error.message || "The elevation request failed.", true);
     } finally {
-      updateControls();
+      if (requestId === state.requestId) updateControls();
     }
   }
 
-  async function analyzePoint() {
-    const [longitude, latitude] = state.coordinates[0];
+  async function analyzePoint(requestId) {
+    const [drawnLongitude, latitude] = state.coordinates[0];
+    const longitude = normalizeLongitude(drawnLongitude);
     const query = new URLSearchParams({
       latitude: String(latitude),
       longitude: String(longitude),
@@ -294,6 +300,7 @@
     });
     const response = await fetch(`/v1/point?${query.toString()}`);
     const payload = await parseApiResponse(response);
+    if (requestId !== state.requestId) return;
     state.resultMetadata = payload;
     state.resultRows = [
       {
@@ -308,7 +315,7 @@
     renderResults();
   }
 
-  async function analyzeLine() {
+  async function analyzeLine(requestId) {
     const sampled = sampleLine(state.coordinates);
     state.sampledPoints = sampled;
     updateSampledPoints();
@@ -326,6 +333,7 @@
       body: JSON.stringify(request),
     });
     const payload = await parseApiResponse(response);
+    if (requestId !== state.requestId) return;
     state.resultMetadata = payload;
     state.resultRows = payload.results.map((result, index) => ({
       sequence: sampled[index].sequence,
@@ -344,7 +352,8 @@
     }
     if (!response.ok) {
       const detail = payload.detail;
-      const message = typeof detail === "string" ? detail : detail?.message;
+      const message =
+        typeof detail === "string" ? detail : detail?.message || detail?.[0]?.msg;
       throw new Error(message || `The service returned HTTP ${response.status}.`);
     }
     return payload;
@@ -401,7 +410,7 @@
   function coordinateAlongSegments(segments, targetDistance) {
     const finalSegment = segments[segments.length - 1];
     if (targetDistance >= finalSegment.startDistance + finalSegment.length) {
-      return [...finalSegment.end];
+      return [normalizeLongitude(finalSegment.end[0]), finalSegment.end[1]];
     }
     const segment =
       segments.find(
@@ -459,7 +468,7 @@
   }
 
   function normalizeLongitude(value) {
-    return ((value + 540) % 360) - 180;
+    return ((((value + 180) % 360) + 360) % 360) - 180;
   }
 
   function renderResults() {
@@ -627,6 +636,7 @@
   }
 
   function resetResults() {
+    state.requestId += 1;
     state.sampledPoints = [];
     state.resultRows = [];
     state.resultMetadata = null;
