@@ -4,6 +4,7 @@ import json
 import logging
 import re
 from collections.abc import Iterator
+from urllib.parse import urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -151,8 +152,8 @@ def test_cdn_assets_have_integrity_hashes(client: TestClient, path: str, count: 
     page = client.get(path).text
     tags = [
         tag
-        for tag in re.findall(r"<(?:script|link)[^>]+>", page)
-        if "unpkg.com" in tag or "jsdelivr.net" in tag
+        for tag, url in re.findall(r'(<(?:script|link)[^>]*?(?:src|href)="([^"]+)"[^>]*>)', page)
+        if urlsplit(url).hostname in {"unpkg.com", "cdn.jsdelivr.net"}
     ]
 
     assert len(tags) == count
