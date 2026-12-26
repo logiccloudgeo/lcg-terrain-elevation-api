@@ -1,4 +1,4 @@
-"""Tests for public website pages and reviewed notebook downloads."""
+"""Tests for public website pages and notebook downloads."""
 
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ def test_static_assets_are_served() -> None:
     assert "MAX_LINE_SAMPLES = 200" in response.text
 
 
-def test_reviewed_notebooks_download_as_valid_json() -> None:
+def test_notebooks_download_as_valid_json() -> None:
     names = ["elevation-api-examples.ipynb", "topographic-profile.ipynb"]
 
     with TestClient(app) as client:

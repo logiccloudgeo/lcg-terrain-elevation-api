@@ -138,16 +138,24 @@ def test_every_response_has_security_headers(client: TestClient, path: str) -> N
     assert headers["referrer-policy"] == "strict-origin-when-cross-origin"
 
 
-def test_only_docs_allow_inline_scripts(client: TestClient) -> None:
-    assert "unsafe-inline" in client.get("/docs").headers["content-security-policy"]
-    assert "unsafe-inline" not in client.get("/elevation/demo").headers["content-security-policy"]
+@pytest.mark.parametrize("path", ["/", "/elevation/demo", "/docs", "/redoc"])
+def test_no_page_allows_inline_scripts(client: TestClient, path: str) -> None:
+    policy = client.get(path).headers["content-security-policy"]
+    script_rule = next(rule for rule in policy.split("; ") if rule.startswith("script-src"))
+
+    assert "unsafe-inline" not in script_rule
 
 
-def test_cdn_assets_have_integrity_hashes(client: TestClient) -> None:
-    page = client.get("/elevation/demo").text
-    tags = [tag for tag in re.findall(r"<(?:script|link)[^>]+>", page) if "unpkg.com" in tag]
+@pytest.mark.parametrize(("path", "count"), [("/elevation/demo", 2), ("/docs", 2), ("/redoc", 1)])
+def test_cdn_assets_have_integrity_hashes(client: TestClient, path: str, count: int) -> None:
+    page = client.get(path).text
+    tags = [
+        tag
+        for tag in re.findall(r"<(?:script|link)[^>]+>", page)
+        if "unpkg.com" in tag or "jsdelivr.net" in tag
+    ]
 
-    assert len(tags) == 2
+    assert len(tags) == count
     assert all('integrity="sha384-' in tag and 'crossorigin="anonymous"' in tag for tag in tags)
 
 

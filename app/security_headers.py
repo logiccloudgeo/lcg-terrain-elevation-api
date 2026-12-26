@@ -6,8 +6,10 @@ from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 MAPLIBRE_SOURCE = "https://unpkg.com/maplibre-gl@5.24.0/"
+SWAGGER_SOURCE = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/"
+REDOC_SOURCE = "https://cdn.jsdelivr.net/npm/redoc@2.5.4/"
 MAP_TILE_SOURCES = "https://tiles.openfreemap.org https://s3.amazonaws.com/elevation-tiles-prod/"
-DOCS_PATHS = frozenset({"/docs", "/docs/oauth2-redirect", "/redoc"})
+DOCS_PATHS = frozenset({"/docs", "/redoc"})
 
 SHARED_POLICY = (
     "default-src 'self'",
@@ -30,9 +32,9 @@ SITE_POLICY = "; ".join(
 DOCS_POLICY = "; ".join(
     (
         *SHARED_POLICY,
-        "script-src 'unsafe-inline' https://cdn.jsdelivr.net",
-        "style-src 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com",
-        "img-src 'self' data: https://fastapi.tiangolo.com https://cdn.redoc.ly",
+        f"script-src 'self' {SWAGGER_SOURCE} {REDOC_SOURCE}",
+        f"style-src 'unsafe-inline' {SWAGGER_SOURCE}",
+        "img-src 'self' data: https://cdn.redoc.ly",
     )
 )
 

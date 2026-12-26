@@ -25,6 +25,8 @@ rate_limiters = {
 }
 
 app = FastAPI(
+    docs_url=None,
+    redoc_url=None,
     title="Logic Cloud Geo Terrain Elevation API",
     summary="Retrieve bare-earth elevations for one point or an ordered batch of points.",
     description=(

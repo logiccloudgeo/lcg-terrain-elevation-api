@@ -45,9 +45,23 @@ async def elevation_demo_page() -> FileResponse:
     return _page("demo.html")
 
 
+@router.get("/docs", response_class=FileResponse)
+async def api_docs_page() -> FileResponse:
+    """Serve the interactive OpenAPI documentation."""
+
+    return _page("docs.html")
+
+
+@router.get("/redoc", response_class=FileResponse)
+async def api_reference_page() -> FileResponse:
+    """Serve the OpenAPI reference."""
+
+    return _page("redoc.html")
+
+
 @router.get("/downloads/{download_name}", response_class=FileResponse)
 async def download_notebook(download_name: str) -> FileResponse:
-    """Download one of the reviewed instructional Jupyter notebooks."""
+    """Download one of the instructional Jupyter notebooks."""
 
     source_name = NOTEBOOK_DOWNLOADS.get(download_name)
     if source_name is None:

@@ -112,9 +112,7 @@ class Py3DEPProvider:
             import py3dep
             import rasterio
         except ImportError as exc:
-            raise ProviderUnavailableError(
-                "py3dep is not installed; install the application dependencies"
-            ) from exc
+            raise ProviderUnavailableError("elevation provider is unavailable") from exc
 
         coordinate_pairs = [
             (coordinate.longitude, coordinate.latitude) for coordinate in coordinates
