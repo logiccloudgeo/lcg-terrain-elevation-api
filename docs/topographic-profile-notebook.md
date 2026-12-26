@@ -17,7 +17,7 @@ sample_data/florida_profile_points.csv
 
 ## What the notebook does
 
-1. Locates the repository and establishes explicit configuration.
+1. Establishes explicit configuration and finds the input and output folders.
 2. Checks the service's `/health` route without calling the upstream elevation provider.
 3. Reads an ordered CSV, TSV or pasted table with coordinates and a sequence.
 4. Validates the profile identifier, coordinate types, coordinate ranges, and sequence values locally.
@@ -45,10 +45,10 @@ is not a surveyed surface.
 
 ## Install and open the notebook
 
-From the repository root in the existing Python 3.12 virtual environment:
+The notebook works on its own, without the repository:
 
 ```powershell
-python -m pip install -e ".[notebooks]"
+python -m pip install jupyterlab matplotlib pandas pyproj requests shapely
 python -m jupyter lab
 ```
 
@@ -100,10 +100,11 @@ HORIZONTAL_UNITS = "miles"
 BATCH_SIZE = 250
 REQUEST_TIMEOUT_SECONDS = 90
 PAUSE_BETWEEN_BATCHES_SECONDS = 0.5
-INPUT_MODE = "file"
+INPUT_MODE = "pasted_text"
 ```
 
-Set `INPUT_MODE` to `"pasted_text"` to read `PASTED_TABLE` instead of the input file.
+By default the notebook reads `PASTED_TABLE`, which holds the same points as the sample file. Set
+`INPUT_MODE` to `"file"` to read `INPUT_PATH` instead.
 
 `BATCH_SIZE` may not exceed the API limit of 500. Sequential chunking allows an ArcGIS line
 to contain more than 500 points without sending one invalid request. The short pause avoids
@@ -192,18 +193,17 @@ The browser demonstration follows the same steps:
 
 ## Troubleshooting
 
-### Repository root cannot be found
+### The input file cannot be found
 
-Start JupyterLab from the repository directory. The notebook searches parent directories for
-both `pyproject.toml` and `sample_data` so it works when the kernel starts in either the
-repository root or the `notebooks` directory.
+Inside the repository, the notebook reads files from `sample_data`. Anywhere else, it looks in the
+folder where the kernel started. Edit `INPUT_PATH` to use another location.
 
 ### Health succeeds but an elevation request fails
 
 The health route does not contact the elevation provider. Review the HTTP status and response
 body printed by the notebook. A 422 response indicates input validation, 413 indicates an
 oversized batch, 429 indicates too many requests, and 502–504 indicate an upstream failure or
-timeout.
+timeout. The notebook retries temporary errors up to four times before it stops.
 
 ### Profile points appear in the wrong order
 
