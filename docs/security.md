@@ -30,5 +30,7 @@ URLs, file paths or commands.
 - **Limits per process.** Each instance counts requests separately.
 - **External services.** The map and API documentation pages need third-party hosts.
 - **`orjson` advisories.** PYSEC-2026-4403 to PYSEC-2026-4406 have no fixed release. The default
-  `tep` source does not call `orjson`; the `tnm` source uses it to read USGS responses. Remove the
-  exceptions from `.github/workflows/ci.yml` when a fixed version is released.
+  `tep` source does not call `orjson`; the `tnm` source uses it to read USGS responses. The latest
+  release, 3.13.0, was still affected on December 26, 2026.
+  **Review by March 26, 2027.** After that date the weekly audit fails until someone checks for a
+  fix, then removes the exceptions or sets a new date in `.github/workflows/ci.yml` and here.

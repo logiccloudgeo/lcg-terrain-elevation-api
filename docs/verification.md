@@ -61,4 +61,18 @@ https://elevation.logiccloudgeo.com/docs
 https://elevation.logiccloudgeo.com/elevation/demo
 ```
 
+`https://elevation.logiccloudgeo.com` is the primary address. `https://api.logiccloudgeo.com` reaches
+the same service and stays available for existing callers.
+
+To check real elevations as well as health:
+
+```powershell
+python scripts/smoke_check.py https://elevation.logiccloudgeo.com https://api.logiccloudgeo.com
+```
+
+It needs only Python. It requests a Tallahassee point, which must be 50 to 75 m, and a Gulf point,
+which must be `no_data`. Temporary errors are retried up to six times. Each deployment runs the same
+check on every hostname and fails if it does not pass. The new version is already live by then, so
+a failure means someone must investigate or roll back.
+
 The health route verifies that the FastAPI process is available without querying the upstream elevation provider. An elevation request additionally exercises the provider path.

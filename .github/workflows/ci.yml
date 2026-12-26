@@ -47,6 +47,14 @@ jobs:
             --ignore-vuln PYSEC-2026-4404 \
             --ignore-vuln PYSEC-2026-4405 \
             --ignore-vuln PYSEC-2026-4406
+      - name: Check the review date for skipped advisories
+        env:
+          REVIEW_BY: "2027-03-26"
+        run: |
+          if [[ "$(date --utc +%F)" > "$REVIEW_BY" ]]; then
+            echo "::error::Review the skipped advisories in docs/security.md, then set a new date."
+            exit 1
+          fi
 
   container:
     runs-on: ubuntu-latest

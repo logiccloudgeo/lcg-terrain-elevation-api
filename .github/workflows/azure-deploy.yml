@@ -85,3 +85,10 @@ jobs:
 
           echo "Deployment health check failed after 30 attempts: $HEALTH_URL" >&2
           exit 1
+
+      - name: Verify real elevations on every hostname
+        run: |
+          python scripts/smoke_check.py \
+            "https://${AZURE_WEBAPP_NAME}.azurewebsites.net" \
+            https://elevation.logiccloudgeo.com \
+            https://api.logiccloudgeo.com

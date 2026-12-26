@@ -14,7 +14,7 @@ The project includes:
 
 ## Live service
 
-- Service home: <https://elevation.logiccloudgeo.com/>
+- Service home and primary address: <https://elevation.logiccloudgeo.com/>
 - Runnable point and batch examples: <https://logiccloudgeo.com/elevation/examples/>
 - Terrain demonstration: <https://elevation.logiccloudgeo.com/elevation/demo>
 - Interactive OpenAPI documentation: <https://elevation.logiccloudgeo.com/docs>

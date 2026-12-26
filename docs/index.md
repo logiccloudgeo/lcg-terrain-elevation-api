@@ -31,7 +31,7 @@ USGS 3DEP covers the United States and its territories. Points outside its cover
 
 ## Public service
 
-- Service home: <https://elevation.logiccloudgeo.com/>
+- Service home and primary address: <https://elevation.logiccloudgeo.com/>
 - Map demonstration: <https://elevation.logiccloudgeo.com/elevation/demo>
 - OpenAPI documentation: <https://elevation.logiccloudgeo.com/docs>
 - Health check: <https://elevation.logiccloudgeo.com/health>
