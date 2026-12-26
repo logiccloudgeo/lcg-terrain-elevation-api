@@ -142,6 +142,8 @@ class Py3DEPProvider:
         try:
             import py3dep
             import rasterio
+
+            from app.providers import usgs_tiles
         except ImportError as exc:
             raise ProviderUnavailableError("elevation provider is unavailable") from exc
 
@@ -162,14 +164,30 @@ class Py3DEPProvider:
                 crs=4326,
                 source=self.source,
             )
-        if not isinstance(values, Sequence) or isinstance(values, (str, bytes)):
-            values = [values]
-        if len(values) != len(coordinates):
-            raise ElevationProviderError(
-                "USGS 3DEP returned a different number of elevations than requested"
-            )
+            if not isinstance(values, Sequence) or isinstance(values, (str, bytes)):
+                values = [values]
+            if len(values) != len(coordinates):
+                raise ElevationProviderError(
+                    "USGS 3DEP returned a different number of elevations than requested"
+                )
 
-        return [self._normalize(value) for value in values]
+            elevations = [self._normalize(value) for value in values]
+            missing = [index for index, value in enumerate(elevations) if value is None]
+            if not missing or self.source != "tep":
+                return elevations
+
+            # GDAL can report a failed tile as missing data when reads overlap.
+            confirmed = dict(
+                zip(
+                    missing,
+                    usgs_tiles.read_tiles([coordinates[index] for index in missing]),
+                    strict=True,
+                )
+            )
+        return [
+            self._normalize(confirmed[index]) if index in confirmed else value
+            for index, value in enumerate(elevations)
+        ]
 
     @staticmethod
     def _normalize(value: Any) -> float | None:

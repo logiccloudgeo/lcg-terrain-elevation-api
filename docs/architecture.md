@@ -26,6 +26,13 @@ The initial deployment should use one application instance while behavior and re
 are measured. A shared cache or distributed rate limiter can be added before horizontal
 scaling.
 
+## Missing data
+
+USGS stores the map as many tiles. When one tile fails while another request is running, GDAL can
+report the point as missing data without an error. The provider therefore checks every missing
+value against its own tile. A point is `no_data` only when no tile covers it, or its tile has no
+data there. A tile that cannot be read counts as a USGS failure and is retried.
+
 ## Rate limits and client addresses
 
 Rate limits are kept in memory for each process, so each extra instance or worker adds its own
@@ -40,6 +47,31 @@ addresses in `SERVICE_CLIENT_ADDRESSES`, separated by commas. Each one then gets
 `SERVICE_REQUESTS_PER_MINUTE` (600 by default) across both routes. Addresses can be single IPs or
 networks such as `198.51.100.0/28`. Azure can share these addresses with other customers' apps, so
 the list raises the limit but does not remove it.
+
+### Verify client addresses in Azure
+
+Do this on staging first, then after each change to the proxies in front of the app.
+
+1. Follow the application log: `az webapp log tail --resource-group <group> --name <app>`.
+2. Send one `/v1/point` request from your own network and one from another, such as a phone hotspot.
+   Each `client` value must match that network's public address.
+3. Send a request with a forged header:
+
+    ```powershell
+    curl.exe -H "X-Forwarded-For: 198.51.100.9" "https://<host>/v1/point?latitude=30.4383&longitude=-84.2807"
+    ```
+
+    `client` must still show your own address. If it shows `198.51.100.9`, `TRUSTED_PROXY_COUNT` is
+    too high. If every client shows the same address, it is too low.
+
+### Verify the SECP fallback
+
+Test this separately, because its requests come from Azure instead of a browser.
+
+1. Request a SECP point that needs terrain fallback. The `client` value must be one of the addresses
+   in `SERVICE_CLIENT_ADDRESSES`.
+2. Run the 70-point reference set. The expected sources are 61 raster and 9 terrain results.
+3. Confirm that the log has no 429, 502, 503 or 504 responses for those addresses.
 
 ## Logs
 
