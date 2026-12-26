@@ -23,6 +23,7 @@ rate_limiters = {
     "/v1/point": RateLimiter(settings.point_requests_per_minute),
     "/v1/batch": RateLimiter(settings.batch_requests_per_minute),
 }
+service_limiter = RateLimiter(settings.service_requests_per_minute)
 
 app = FastAPI(
     docs_url=None,
@@ -46,6 +47,8 @@ app.add_middleware(
 app.add_middleware(
     RateLimitMiddleware,
     limiters=rate_limiters,
+    service_limiter=service_limiter,
+    service_networks=settings.service_client_networks,
     trusted_proxy_count=settings.trusted_proxy_count,
 )
 app.add_middleware(SecurityHeadersMiddleware)

@@ -67,11 +67,13 @@ def _raise_http_error(exc: Exception) -> None:
         raise HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,
             detail={"code": "provider_timeout", "message": str(exc)},
+            headers={"Retry-After": RETRY_AFTER_SECONDS},
         ) from exc
     if isinstance(exc, ElevationProviderError):
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail={"code": "upstream_failure", "message": str(exc)},
+            headers={"Retry-After": RETRY_AFTER_SECONDS},
         ) from exc
     raise exc
 

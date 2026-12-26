@@ -40,7 +40,7 @@ class Py3DEPProvider:
         timeout_seconds: float = 60.0,
         max_concurrency: int = 2,
         max_attempts: int = 3,
-        queue_timeout_seconds: float = 5.0,
+        queue_timeout_seconds: float = 30.0,
     ) -> None:
         if source not in {"tep", "tnm"}:
             raise ValueError("source must be 'tep' or 'tnm'")

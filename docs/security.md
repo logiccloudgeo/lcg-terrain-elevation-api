@@ -16,6 +16,7 @@ URLs, file paths or commands.
 | --- | --- |
 | One client uses up the service | Per-client rate limits, a 500-point batch limit and a request-body limit |
 | Slow USGS responses block everyone | Fixed upstream concurrency, a bounded wait and an overall time limit |
+| Visitors crowd out the subsurface service | A separate, higher limit for its listed addresses |
 | A client forges its address | Only the entry added by the trusted proxy is used |
 | Malformed input | Strict request models, and error responses that do not repeat the input |
 | Corrupt or missing upstream data | Values outside a plausible range become `no_data` |

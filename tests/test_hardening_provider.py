@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.config import Settings
 from app.providers import Coordinate, Py3DEPProvider
 from app.providers.base import ElevationProviderError, ProviderBusyError, ProviderTimeoutError
 
@@ -265,3 +266,21 @@ def test_network_timeout_never_exceeds_the_time_left(monkeypatch) -> None:
     asyncio.run(Py3DEPProvider(timeout_seconds=3).get_elevations(POINT))
 
     assert timeouts == [3, 2]
+
+
+# SECP fallback traffic
+
+
+def test_nine_simultaneous_points_all_succeed(upstream) -> None:
+    double = upstream(delay=0.05)
+    settings = Settings.from_environment()
+    provider = Py3DEPProvider(
+        max_concurrency=settings.upstream_max_concurrency,
+        queue_timeout_seconds=settings.upstream_queue_timeout_seconds / 100,
+    )
+
+    async def scenario() -> list[list[float | None]]:
+        return await asyncio.gather(*(provider.get_elevations(POINT) for _ in range(9)))
+
+    assert asyncio.run(scenario()) == [[1.0]] * 9
+    assert double.peak == settings.upstream_max_concurrency

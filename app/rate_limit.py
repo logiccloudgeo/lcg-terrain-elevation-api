@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
+import ipaddress
 import math
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.client_address import client_address, rate_limit_key
+from app.client_address import client_address, is_in_networks, rate_limit_key
 
 MAX_TRACKED_CLIENTS = 10_000
 SECONDS_PER_MINUTE = 60.0
@@ -47,10 +48,14 @@ class RateLimitMiddleware:
         app: ASGIApp,
         limiters: Mapping[str, RateLimiter],
         trusted_proxy_count: int,
+        service_limiter: RateLimiter,
+        service_networks: Sequence[ipaddress.IPv4Network | ipaddress.IPv6Network] = (),
     ) -> None:
         self.app = app
         self.limiters = limiters
         self.trusted_proxy_count = trusted_proxy_count
+        self.service_limiter = service_limiter
+        self.service_networks = service_networks
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         limiter = self.limiters.get(scope["path"]) if scope["type"] == "http" else None
@@ -58,8 +63,10 @@ class RateLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
-        key = rate_limit_key(client_address(scope, self.trusted_proxy_count))
-        retry_after = limiter.retry_after(key)
+        address = client_address(scope, self.trusted_proxy_count)
+        if is_in_networks(address, self.service_networks):
+            limiter = self.service_limiter
+        retry_after = limiter.retry_after(rate_limit_key(address))
         if not retry_after:
             await self.app(scope, receive, send)
             return

@@ -137,6 +137,7 @@ def test_upstream_errors_map_to_gateway_statuses(error: Exception, status: int) 
         response = client.post("/v1/batch", json={"points": points(1)})
 
     assert response.status_code == status
+    assert int(response.headers["retry-after"]) >= 1
 
 
 # Edge coordinates

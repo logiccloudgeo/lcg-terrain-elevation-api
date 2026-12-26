@@ -34,6 +34,13 @@ address is read that many entries from the end of `X-Forwarded-For`, because ear
 forged. The container sets it to 1 for Azure App Service. Raise it to 2 if Azure Front Door or
 another proxy is added.
 
+The SECP subsurface service also calls this API, for land elevations its own data lacks. All of its
+users arrive from a few Azure addresses, so they would share one visitor's limit. List those
+addresses in `SERVICE_CLIENT_ADDRESSES`, separated by commas. Each one then gets
+`SERVICE_REQUESTS_PER_MINUTE` (600 by default) across both routes. Addresses can be single IPs or
+networks such as `198.51.100.0/28`. Azure can share these addresses with other customers' apps, so
+the list raises the limit but does not remove it.
+
 ## Logs
 
 The application writes one JSON line per request to standard output with the request ID, method,

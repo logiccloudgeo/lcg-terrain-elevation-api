@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 import json
 import logging
 import re
@@ -109,13 +110,25 @@ def test_requests_over_the_limit_return_429(client: TestClient) -> None:
     assert client.get("/health").status_code == 200
 
 
-def test_forged_header_does_not_reset_the_limit() -> None:
-    async def ok(scope, receive, send) -> None:
-        await send({"type": "http.response.start", "status": 200, "headers": []})
-        await send({"type": "http.response.body", "body": b""})
+async def ok(scope, receive, send) -> None:
+    await send({"type": "http.response.start", "status": 200, "headers": []})
+    await send({"type": "http.response.body", "body": b""})
 
-    limited = RateLimitMiddleware(ok, {"/v1/point": RateLimiter(1)}, trusted_proxy_count=1)
-    client = TestClient(limited)
+
+def limited_client(*service_networks: str) -> TestClient:
+    return TestClient(
+        RateLimitMiddleware(
+            ok,
+            {"/v1/point": RateLimiter(1)},
+            trusted_proxy_count=1,
+            service_limiter=RateLimiter(3),
+            service_networks=[ipaddress.ip_network(entry) for entry in service_networks],
+        )
+    )
+
+
+def test_forged_header_does_not_reset_the_limit() -> None:
+    client = limited_client()
     statuses = [
         client.get(
             "/v1/point", headers={"X-Forwarded-For": f"6.6.6.{index}, 203.0.113.7:99"}
@@ -124,6 +137,22 @@ def test_forged_header_does_not_reset_the_limit() -> None:
     ]
 
     assert statuses == [200, 429, 429]
+
+
+@pytest.mark.parametrize(
+    ("forwarded", "expected"),
+    [
+        ("198.51.100.4:5123", [200, 200, 200, 429]),
+        ("::ffff:198.51.100.4", [200, 200, 200, 429]),
+        ("203.0.113.7:99", [200, 429, 429, 429]),
+        ("198.51.100.4, 203.0.113.7:99", [200, 429, 429, 429]),
+    ],
+)
+def test_service_clients_have_their_own_limit(forwarded: str, expected: list[int]) -> None:
+    client = limited_client("198.51.100.4/32")
+    headers = {"X-Forwarded-For": forwarded}
+
+    assert [client.get("/v1/point", headers=headers).status_code for _ in expected] == expected
 
 
 # Security headers
@@ -211,4 +240,17 @@ def test_healthy_checks_are_not_logged(client: TestClient, caplog) -> None:
 def test_negative_proxy_count_is_rejected(monkeypatch) -> None:
     monkeypatch.setenv("TRUSTED_PROXY_COUNT", "-1")
     with pytest.raises(ValueError, match="TRUSTED_PROXY_COUNT"):
+        Settings.from_environment()
+
+
+def test_service_addresses_are_read_from_a_list(monkeypatch) -> None:
+    monkeypatch.setenv("SERVICE_CLIENT_ADDRESSES", "198.51.100.4, 203.0.113.0/28,")
+    networks = Settings.from_environment().service_client_networks
+
+    assert [str(network) for network in networks] == ["198.51.100.4/32", "203.0.113.0/28"]
+
+
+def test_invalid_service_address_is_rejected(monkeypatch) -> None:
+    monkeypatch.setenv("SERVICE_CLIENT_ADDRESSES", "subsurface.example")
+    with pytest.raises(ValueError, match="SERVICE_CLIENT_ADDRESSES"):
         Settings.from_environment()
