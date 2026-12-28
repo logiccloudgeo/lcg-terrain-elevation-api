@@ -1,4 +1,4 @@
-"""Structured JSON logging with one line per request."""
+"""Request log."""
 
 from __future__ import annotations
 
@@ -46,8 +46,6 @@ def configure_logging() -> None:
 
 
 class RequestLogMiddleware:
-    """Log each request without its body or query string."""
-
     def __init__(self, app: ASGIApp, trusted_proxy_count: int) -> None:
         self.app = app
         self.trusted_proxy_count = trusted_proxy_count

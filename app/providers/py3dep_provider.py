@@ -156,7 +156,6 @@ class Py3DEPProvider:
             "GDAL_HTTP_CONNECTTIMEOUT": http_timeout,
         }
         if bypass_cache:
-            # GDAL remembers failed downloads until the process restarts.
             options = {**options, "CPL_VSIL_CURL_NON_CACHED": USGS_ELEVATION_FILES}
         with rasterio.Env(**options):
             values: Any = py3dep.elevation_bycoords(
@@ -176,7 +175,6 @@ class Py3DEPProvider:
             if not missing or self.source != "tep":
                 return elevations
 
-            # GDAL can report a failed tile as missing data when reads overlap.
             confirmed = dict(
                 zip(
                     missing,

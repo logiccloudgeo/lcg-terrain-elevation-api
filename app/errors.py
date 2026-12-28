@@ -1,4 +1,4 @@
-"""Validation error responses that never echo the submitted input."""
+"""Validation errors."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Browser security headers for every response."""
+"""Browser security headers."""
 
 from __future__ import annotations
 

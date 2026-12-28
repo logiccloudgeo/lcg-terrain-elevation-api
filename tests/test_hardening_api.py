@@ -56,7 +56,7 @@ def clear_overrides() -> Iterator[None]:
     app.dependency_overrides.clear()
 
 
-# Finding 13: provider count mismatch
+# Provider count mismatch
 
 
 def test_provider_count_mismatch_returns_502() -> None:
@@ -66,7 +66,7 @@ def test_provider_count_mismatch_returns_502() -> None:
     assert response.status_code == 502
 
 
-# Finding 8: chunked oversized body
+# Chunked oversized body
 
 
 def test_chunked_oversized_body_returns_413() -> None:
@@ -88,7 +88,7 @@ def test_chunked_oversized_body_returns_413() -> None:
     assert response.status_code == 413
 
 
-# Finding 15: batch cap in the request model
+# Batch cap in the request model
 
 
 def test_batch_limit_is_published_in_openapi() -> None:
@@ -110,7 +110,7 @@ def test_oversized_batch_never_reaches_provider() -> None:
     assert provider.calls == []
 
 
-# Finding 1: busy upstream tells clients when to retry
+# Busy upstream tells clients when to retry
 
 
 def test_busy_upstream_returns_503_with_retry_after() -> None:
@@ -121,7 +121,7 @@ def test_busy_upstream_returns_503_with_retry_after() -> None:
     assert "retry-after" in response.headers
 
 
-# Finding 3: error mapping
+# Error mapping
 
 
 @pytest.mark.parametrize(

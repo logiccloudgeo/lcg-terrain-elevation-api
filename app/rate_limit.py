@@ -1,4 +1,4 @@
-"""Per-client rate limits for the elevation routes."""
+"""Rate limits."""
 
 from __future__ import annotations
 
@@ -18,8 +18,6 @@ SECONDS_PER_MINUTE = 60.0
 
 
 class RateLimiter:
-    """Token buckets that allow a burst of one minute's requests per client."""
-
     def __init__(self, per_minute: int, clock: Callable[[], float] = time.monotonic) -> None:
         self.per_minute = per_minute
         self._clock = clock
@@ -41,8 +39,6 @@ class RateLimiter:
 
 
 class RateLimitMiddleware:
-    """Reject clients that exceed the limit for a route before reading the body."""
-
     def __init__(
         self,
         app: ASGIApp,

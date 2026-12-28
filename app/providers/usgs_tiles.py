@@ -1,4 +1,4 @@
-"""Direct reads of the USGS tiles behind the seamless elevation map."""
+"""USGS elevation tiles."""
 
 from __future__ import annotations
 
@@ -20,7 +20,6 @@ SEAMLESS_MAP_URL = (
 
 
 def read_tiles(coordinates: Sequence[Coordinate]) -> list[float | None]:
-    """Return each elevation from its own tile, or None where no tile has data."""
     with rasterio.open(SEAMLESS_MAP_URL) as seamless:
         xs, ys = transform(
             "EPSG:4326",
@@ -62,7 +61,6 @@ def _read_pixel(source: rasterio.DatasetReader, column: float, row: float) -> fl
     window = Window(
         min(max(column, 0), source.width - 1), min(max(row, 0), source.height - 1), 1, 1
     )
-    # The seamless map blends pixels the same way.
     value = float(
         source.read(1, window=window, out_shape=(1, 1), resampling=Resampling.bilinear)[0, 0]
     )

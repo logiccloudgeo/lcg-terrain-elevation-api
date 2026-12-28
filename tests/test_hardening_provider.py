@@ -71,7 +71,7 @@ def upstream(monkeypatch) -> Callable[..., UpstreamDouble]:
     return install
 
 
-# Finding 2: timeouts
+# Timeouts
 
 
 def test_timed_out_call_is_not_retried_while_still_running(upstream) -> None:
@@ -85,7 +85,7 @@ def test_timed_out_call_is_not_retried_while_still_running(upstream) -> None:
     assert double.calls == 1
 
 
-# Finding 1: bounded wait for an upstream slot
+# Bounded wait for an upstream slot
 
 
 def test_waiting_for_upstream_slot_is_bounded(upstream) -> None:
@@ -109,7 +109,7 @@ def test_waiting_for_upstream_slot_is_bounded(upstream) -> None:
     assert asyncio.run(scenario()) < 0.3
 
 
-# Finding 3: retry policy
+# Retry policy
 
 
 def test_deterministic_error_is_not_retried(upstream) -> None:
@@ -140,7 +140,7 @@ def test_mismatched_upstream_count_is_not_retried(upstream) -> None:
     assert double.calls == 1
 
 
-# Finding 2: abandoned calls keep their slot
+# Abandoned calls keep their slot
 
 
 def test_timed_out_call_holds_its_slot_until_it_ends(upstream) -> None:
@@ -165,7 +165,7 @@ def test_timed_out_call_holds_its_slot_until_it_ends(upstream) -> None:
     assert double.peak == 1
 
 
-# Finding 28: missing-data marker
+# Missing-data marker
 
 
 @pytest.mark.parametrize("marker", [-999999.0, -9999.0, 3.4e38, float("nan"), float("inf")])

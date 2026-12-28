@@ -1,4 +1,4 @@
-"""Client address lookup that ignores spoofed forwarding headers."""
+"""Client addresses."""
 
 from __future__ import annotations
 

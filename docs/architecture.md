@@ -18,7 +18,8 @@ The provider runs blocking geospatial work outside FastAPI's event loop. It also
 configurable timeout, retry count, exponential delay, and per-process concurrency limit.
 `UPSTREAM_TIMEOUT_SECONDS` limits the whole query: the wait for a slot, every attempt and the delays
 between them. A call that is still running when time is up keeps its slot until it ends.
-Only network errors are retried. A timed-out call keeps its concurrency slot until it ends, and a
+Only network errors are retried. GDAL remembers a failed download until the process restarts, so after
+a failure the provider skips that cache until a request succeeds. A timed-out call keeps its concurrency slot until it ends, and a
 request that waits longer than `UPSTREAM_QUEUE_TIMEOUT_SECONDS` for a slot returns HTTP 503.
 The default HyRiver cache is redirected to `/tmp/hyriver` in the container.
 
@@ -31,7 +32,7 @@ scaling.
 USGS stores the map as many tiles. When one tile fails while another request is running, GDAL can
 report the point as missing data without an error. The provider therefore checks every missing
 value against its own tile. A point is `no_data` only when no tile covers it, or its tile has no
-data there. A tile that cannot be read counts as a USGS failure and is retried.
+data there. Tiles are read with the same bilinear blending as the seamless map. A tile that cannot be read counts as a USGS failure and is retried.
 
 ## Rate limits and client addresses
 
