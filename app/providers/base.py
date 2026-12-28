@@ -21,6 +21,10 @@ class ProviderUnavailableError(ElevationProviderError):
     """Raised when the configured provider cannot be loaded."""
 
 
+class ProviderBusyError(ProviderUnavailableError):
+    """Raised when no upstream slot becomes free within the queue timeout."""
+
+
 class ProviderTimeoutError(ElevationProviderError):
     """Raised when the provider does not respond before the configured timeout."""
 

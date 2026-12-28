@@ -18,6 +18,7 @@
     resultRows: [],
     resultMetadata: null,
     spacingMeters: null,
+    requestId: 0,
   };
 
   const elements = {
@@ -142,7 +143,7 @@
     const coordinate = [event.lngLat.lng, event.lngLat.lat];
     if (state.mode === "point") {
       state.coordinates = [coordinate];
-      setStatus(`Point selected at ${coordinate[1].toFixed(5)}, ${coordinate[0].toFixed(5)}.`);
+      setStatus(`Point selected at ${coordinate[1].toFixed(5)}, ${normalizeLongitude(coordinate[0]).toFixed(5)}.`);
     } else {
       state.coordinates.push(coordinate);
       const count = state.coordinates.length;
@@ -265,28 +266,33 @@
   }
 
   async function analyzeGeometry() {
+    state.requestId += 1;
+    const requestId = state.requestId;
     elements.analyze.disabled = true;
     elements.analyze.textContent = "Requesting elevations…";
     setStatus("Sending coordinates to the elevation service.");
 
     try {
       if (state.mode === "point") {
-        await analyzePoint();
+        await analyzePoint(requestId);
       } else {
-        await analyzeLine();
+        await analyzeLine(requestId);
       }
+      if (requestId !== state.requestId) return;
       elements.results.hidden = false;
       elements.results.scrollIntoView({ behavior: "smooth", block: "start" });
       setStatus("Elevation request completed successfully.");
     } catch (error) {
+      if (requestId !== state.requestId) return;
       setStatus(error.message || "The elevation request failed.", true);
     } finally {
-      updateControls();
+      if (requestId === state.requestId) updateControls();
     }
   }
 
-  async function analyzePoint() {
-    const [longitude, latitude] = state.coordinates[0];
+  async function analyzePoint(requestId) {
+    const [drawnLongitude, latitude] = state.coordinates[0];
+    const longitude = normalizeLongitude(drawnLongitude);
     const query = new URLSearchParams({
       latitude: String(latitude),
       longitude: String(longitude),
@@ -294,6 +300,7 @@
     });
     const response = await fetch(`/v1/point?${query.toString()}`);
     const payload = await parseApiResponse(response);
+    if (requestId !== state.requestId) return;
     state.resultMetadata = payload;
     state.resultRows = [
       {
@@ -308,7 +315,7 @@
     renderResults();
   }
 
-  async function analyzeLine() {
+  async function analyzeLine(requestId) {
     const sampled = sampleLine(state.coordinates);
     state.sampledPoints = sampled;
     updateSampledPoints();
@@ -326,6 +333,7 @@
       body: JSON.stringify(request),
     });
     const payload = await parseApiResponse(response);
+    if (requestId !== state.requestId) return;
     state.resultMetadata = payload;
     state.resultRows = payload.results.map((result, index) => ({
       sequence: sampled[index].sequence,
@@ -344,7 +352,8 @@
     }
     if (!response.ok) {
       const detail = payload.detail;
-      const message = typeof detail === "string" ? detail : detail?.message;
+      const message =
+        typeof detail === "string" ? detail : detail?.message || detail?.[0]?.msg;
       throw new Error(message || `The service returned HTTP ${response.status}.`);
     }
     return payload;
@@ -401,7 +410,7 @@
   function coordinateAlongSegments(segments, targetDistance) {
     const finalSegment = segments[segments.length - 1];
     if (targetDistance >= finalSegment.startDistance + finalSegment.length) {
-      return [...finalSegment.end];
+      return [normalizeLongitude(finalSegment.end[0]), finalSegment.end[1]];
     }
     const segment =
       segments.find(
@@ -459,7 +468,7 @@
   }
 
   function normalizeLongitude(value) {
-    return ((value + 540) % 360) - 180;
+    return ((((value + 180) % 360) + 360) % 360) - 180;
   }
 
   function renderResults() {
@@ -528,11 +537,23 @@
 
     if (state.mode === "line" && successful.length >= 2) {
       elements.chart.hidden = false;
-      renderChart(successful, unitLabel);
+      renderChart(state.resultRows, unitLabel);
     } else {
       elements.chart.hidden = true;
       elements.chartContainer.replaceChildren();
     }
+  }
+
+  function splitAtGaps(rows) {
+    const runs = [];
+    let previousHasElevation = false;
+    rows.forEach((row) => {
+      const hasElevation = Number.isFinite(row.elevation);
+      if (hasElevation && previousHasElevation) runs.at(-1).push(row);
+      else if (hasElevation) runs.push([row]);
+      previousHasElevation = hasElevation;
+    });
+    return runs;
   }
 
   function renderChart(rows, units) {
@@ -542,8 +563,9 @@
     const plotWidth = width - margin.left - margin.right;
     const plotHeight = height - margin.top - margin.bottom;
     const maxDistance = Math.max(...rows.map((row) => row.distance_m / METERS_PER_MILE), 0.001);
-    let minElevation = Math.min(...rows.map((row) => row.elevation));
-    let maxElevation = Math.max(...rows.map((row) => row.elevation));
+    const elevations = rows.map((row) => row.elevation).filter(Number.isFinite);
+    let minElevation = Math.min(...elevations);
+    let maxElevation = Math.max(...elevations);
     const padding = Math.max((maxElevation - minElevation) * 0.1, units === "feet" ? 2 : 0.5);
     minElevation -= padding;
     maxElevation += padding;
@@ -551,11 +573,15 @@
     const x = (distance) => margin.left + (distance / maxDistance) * plotWidth;
     const y = (elevation) =>
       margin.top + ((maxElevation - elevation) / (maxElevation - minElevation)) * plotHeight;
-    const points = rows.map(
-      (row) => `${x(row.distance_m / METERS_PER_MILE).toFixed(2)},${y(row.elevation).toFixed(2)}`,
-    );
     const baseline = margin.top + plotHeight;
-    const areaPoints = `${margin.left},${baseline} ${points.join(" ")} ${margin.left + plotWidth},${baseline}`;
+    const profile = splitAtGaps(rows)
+      .map((run) => {
+        const xs = run.map((row) => x(row.distance_m / METERS_PER_MILE).toFixed(2));
+        const points = run.map((row, index) => `${xs[index]},${y(row.elevation).toFixed(2)}`);
+        const line = points.length === 1 ? [points[0], points[0]] : points;
+        return `<polygon class="chart-area" points="${xs[0]},${baseline} ${points.join(" ")} ${xs.at(-1)},${baseline}"></polygon><polyline class="chart-profile-line" points="${line.join(" ")}"></polyline>`;
+      })
+      .join("");
     const horizontalGrid = Array.from({ length: 5 }, (_, index) => {
       const fraction = index / 4;
       const gridY = margin.top + fraction * plotHeight;
@@ -578,8 +604,7 @@
         </defs>
         ${horizontalGrid}
         ${verticalGrid}
-        <polygon class="chart-area" points="${areaPoints}"></polygon>
-        <polyline class="chart-profile-line" points="${points.join(" ")}"></polyline>
+        ${profile}
         <text class="chart-label" x="${margin.left + plotWidth / 2}" y="${height - 5}" text-anchor="middle">Distance along line (miles)</text>
         <text class="chart-label" transform="translate(15 ${margin.top + plotHeight / 2}) rotate(-90)" text-anchor="middle">Elevation (${units})</text>
       </svg>`;
@@ -627,6 +652,7 @@
   }
 
   function resetResults() {
+    state.requestId += 1;
     state.sampledPoints = [];
     state.resultRows = [];
     state.resultMetadata = null;

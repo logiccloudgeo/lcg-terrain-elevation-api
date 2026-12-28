@@ -15,28 +15,26 @@ notebooks/elevation_api_examples.ipynb
 3. Submit an ordered list of uniquely keyed points.
 4. Preserve each user-supplied `db_key`.
 5. Join results back to the original table.
-6. Export reviewed results to CSV.
+6. Export results to CSV.
 
 ## Start the notebook
 
-From the repository root and an activated Python 3.12 environment:
+The notebook works on its own, without the repository:
 
 ```powershell
-python -m pip install -e ".[notebooks]"
+python -m pip install jupyterlab pandas requests
 python -m jupyter lab
 ```
 
-Open:
+Open the notebook and select the same Python environment as its kernel. Results go to `output` in the
+repository, or in the folder where the kernel started.
 
-```text
-notebooks/elevation_api_examples.ipynb
-```
-
-Confirm that the selected kernel belongs to the repository’s `.venv`.
+Temporary errors (429, 502, 503 and 504) are retried up to four times, after the wait the service
+asks for.
 
 ## Service URL
 
-The reviewed public endpoint is:
+The public endpoint is:
 
 ```text
 https://elevation.logiccloudgeo.com

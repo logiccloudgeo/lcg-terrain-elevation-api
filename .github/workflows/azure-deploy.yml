@@ -29,26 +29,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out the exact revision being deployed
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
-
-      - name: Install system dependencies
-        run: sudo apt-get update && sudo apt-get install --yes libgdal-dev
+          cache-dependency-path: requirements-dev.txt
 
       - name: Install and test
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e ".[dev]"
+          python -m pip install --require-hashes -r requirements-dev.txt
+          python -m pip install --no-deps -e .
           ruff check .
           pytest -m "not integration"
 
       - name: Sign in to Azure with OpenID Connect
-        uses: azure/login@v3
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -64,7 +64,7 @@ jobs:
           docker push "$FULL_IMAGE_NAME"
 
       - name: Deploy image to App Service
-        uses: azure/webapps-deploy@v3
+        uses: azure/webapps-deploy@02a81bead70021f5284939794bcec79c271ab383 # v3
         with:
           app-name: ${{ env.AZURE_WEBAPP_NAME }}
           images: ${{ env.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
@@ -87,3 +87,10 @@ jobs:
 
           echo "Deployment health check failed after 30 attempts: $HEALTH_URL" >&2
           exit 1
+
+      - name: Verify real elevations on every hostname
+        run: |
+          python scripts/smoke_check.py \
+            "https://${AZURE_WEBAPP_NAME}.azurewebsites.net" \
+            https://elevation.logiccloudgeo.com \
+            https://api.logiccloudgeo.com

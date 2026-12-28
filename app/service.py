@@ -12,6 +12,7 @@ from app.models import (
     ResultStatus,
 )
 from app.providers import Coordinate, ElevationProvider
+from app.providers.base import ElevationProviderError
 
 METERS_TO_INTERNATIONAL_FEET = 3.280839895013123
 
@@ -43,7 +44,9 @@ class ElevationService:
         ]
         elevations_m = await self.provider.get_elevations(coordinates)
         if len(elevations_m) != len(points):
-            raise RuntimeError("provider returned a different number of elevations than requested")
+            raise ElevationProviderError(
+                "provider returned a different number of elevations than requested"
+            )
 
         results = [
             self._result(point, elevation_m, units)

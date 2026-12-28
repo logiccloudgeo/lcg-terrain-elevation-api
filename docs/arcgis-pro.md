@@ -1,6 +1,6 @@
 # ArcGIS Pro integration roadmap
 
-An ArcGIS Pro geoprocessing tool can generate points along a line and submit those points to
+No ArcGIS Pro tool exists yet. A geoprocessing tool could generate points along a line and submit those points to
 the bulk endpoint. The web service does not require ArcPy and can therefore run in a standard
 Linux container in Azure.
 
